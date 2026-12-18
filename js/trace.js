@@ -98,20 +98,31 @@ window.TraceBoard = class TraceBoard {
         arr.push({ x: x, y: y });
         prev = { x: x, y: y };
       }
-      if (arr.length > 8 && this.strokes.length === 1) {
+      const p0 = st.pts[0], p1 = st.pts[st.pts.length - 1];
+      const closedLoop = arr.length > 8 &&
+        Math.hypot(p0.x - p1.x, p0.y - p1.y) < 6;
+      if (closedLoop) {
         let best = 0, my = 1e9;
         arr.forEach((q, i2) => { if (q.y < my - 0.01) { my = q.y; best = i2; } });
         if (best > 0) arr.push(...arr.splice(0, best));
       }
-      const startIdx = this.gDots.children.length;
-      arr.forEach(q => {
+      while (closedLoop && arr.length > 2 &&
+             Math.hypot(arr[0].x - arr[arr.length - 1].x, arr[0].y - arr[arr.length - 1].y) < 2.2) arr.pop();
+      const firstCircle = document.createElementNS(this.ns, 'circle');
+      firstCircle.setAttribute('cx', arr.length ? arr[0].x : 0);
+      firstCircle.setAttribute('cy', arr.length ? arr[0].y : 0);
+      firstCircle.setAttribute('r', DOTR);
+      firstCircle.setAttribute('class', 'dot');
+      arr.forEach((q, i2) => {
+        if (i2 === 0) return;
         const c = document.createElementNS(this.ns, 'circle');
         c.setAttribute('cx', q.x); c.setAttribute('cy', q.y); c.setAttribute('r', DOTR);
         c.setAttribute('class', 'dot'); this.gDots.appendChild(c);
       });
       if (arr.length) {
+        if (si === 0) firstCircle.setAttribute('class', 'dot first');
+        this.gDots.appendChild(firstCircle);
         this.firstDots[si] = arr[0];
-        this.gDots.children[startIdx].setAttribute('class', 'dot first');
       }
     });
   }
