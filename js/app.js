@@ -1,0 +1,801 @@
+(function () {
+  'use strict';
+  var LS = 'hamza_state_v1';
+  var DEFAULT = { stars: 0, acts: {}, letters: {}, gallery: [], listens: 0, settings: { voice: true, sfx: true, guide: true } };
+  var state = loadState();
+  var nav = 0;
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(LS);
+      if (!raw) return clone(DEFAULT);
+      var s = JSON.parse(raw);
+      var out = clone(DEFAULT);
+      for (var k in s) if (s.hasOwnProperty(k)) out[k] = s[k];
+      out.settings = Object.assign(clone(DEFAULT.settings), s.settings || {});
+      return out;
+    } catch (e) { return clone(DEFAULT); }
+  }
+  function saveState() { try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {} }
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var view = $('#view');
+  var PRAISE = ['برافو يا حمزة!', 'إنت بطل يا حمزة!', 'أحسنت يا حمزة!', 'عاش يا حمزة!', 'شاطر قوي يا حمزة!'];
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function byId(id) { for (var i = 0; i < HAMZA.letters.length; i++) if (HAMZA.letters[i].id === id) return HAMZA.letters[i]; return null; }
+
+  /* شكل الحرف المرسوم (نفس المسار اللي الطفل بيمشي عليه) */
+  var _bboxCache = {};
+  function letterBBox(L) {
+    if (_bboxCache[L.id]) return _bboxCache[L.id];
+    var ns = 'http://www.w3.org/2000/svg';
+    var tmp = document.createElementNS(ns, 'svg');
+    tmp.setAttribute('width', '10'); tmp.setAttribute('height', '10');
+    tmp.style.position = 'fixed'; tmp.style.left = '-9999px'; tmp.style.opacity = '0';
+    document.body.appendChild(tmp);
+    var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+    L.strokes.forEach(function (d) {
+      var pth = document.createElementNS(ns, 'path');
+      pth.setAttribute('d', d); tmp.appendChild(pth);
+      var len = 0; try { len = pth.getTotalLength(); } catch (e) { len = 0; }
+      var n = Math.max(24, Math.round(len));
+      for (var i = 0; i <= n; i++) {
+        var q = pth.getPointAtLength(len * i / n);
+        if (q.x < minX) minX = q.x; if (q.x > maxX) maxX = q.x;
+        if (q.y < minY) minY = q.y; if (q.y > maxY) maxY = q.y;
+      }
+    });
+    (L.dots || []).forEach(function (d) {
+      var r = (d.r || 6);
+      if (d.x - r < minX) minX = d.x - r; if (d.x + r > maxX) maxX = d.x + r;
+      if (d.y - r < minY) minY = d.y - r; if (d.y + r > maxY) maxY = d.y + r;
+    });
+    tmp.remove();
+    var pad = 7;
+    _bboxCache[L.id] = { x: minX - pad, y: minY - pad, w: (maxX - minX) + pad * 2, h: (maxY - minY) + pad * 2 };
+    return _bboxCache[L.id];
+  }
+  function letterFig(L, opts) {
+    opts = opts || {};
+    var bb = letterBBox(L);
+    var color = opts.color || 'currentColor';
+    var sw = opts.sw || 11;
+    var paths = L.strokes.map(function (d) {
+      return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round"/>';
+    }).join('');
+    var dots = (L.dots || []).map(function (d) {
+      return '<circle cx="' + d.x + '" cy="' + d.y + '" r="' + (d.r || 6) + '" fill="' + color + '"/>';
+    }).join('');
+    return '<svg class="lfig" viewBox="' + bb.x + ' ' + bb.y + ' ' + bb.w + ' ' + bb.h + '" style="height:' + (opts.height || '1em') + ';width:auto" aria-hidden="true">' + paths + dots + '</svg>';
+  }
+
+  function later(fn, ms) { var t = nav; return setTimeout(function () { if (t === nav) fn(); }, ms); }
+  var I = window.svgIcon, M = window.MASCOT;
+
+  function renderStars() { var e = $('#starCount'); if (e) e.textContent = state.stars; }
+  function addStar(key) {
+    state.stars++;
+    if (key) state.acts[key] = (state.acts[key] || 0) + 1;
+    saveState(); renderStars(); AUDIO.sfx('star');
+  }
+  var toastT = null;
+  function toast(msg, ms) {
+    var t = $('#toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('on'); }, ms || 2000);
+  }
+  var ccv = $('#confetti'), cctx = ccv.getContext('2d'), parts = [], raf = null;
+  function sizeConfetti() { ccv.width = window.innerWidth; ccv.height = window.innerHeight; }
+  window.addEventListener('resize', sizeConfetti); sizeConfetti();
+  function confetti(n) {
+    n = n || 70;
+    var colors = ['#ff8a3d', '#ffd166', '#ff6b9d', '#4dabf7', '#2f9e44', '#9c36b5'];
+    for (var i = 0; i < n; i++) {
+      parts.push({ x: ccv.width * (0.15 + Math.random() * 0.7), y: ccv.height * 0.28 + Math.random() * 60,
+        vx: (Math.random() - 0.5) * 9, vy: -6 - Math.random() * 9, g: 0.35, r: 4 + Math.random() * 6,
+        c: colors[Math.floor(Math.random() * colors.length)], a: 1, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3 });
+    }
+    if (!raf) loopConfetti();
+  }
+  function loopConfetti() {
+    cctx.clearRect(0, 0, ccv.width, ccv.height);
+    for (var i = parts.length - 1; i >= 0; i--) {
+      var p = parts[i];
+      p.x += p.vx; p.y += p.vy; p.vy += p.g; p.a -= 0.008; p.rot += p.vr;
+      if (p.a <= 0 || p.y > ccv.height + 40) { parts.splice(i, 1); continue; }
+      cctx.save(); cctx.globalAlpha = Math.max(0, p.a); cctx.translate(p.x, p.y); cctx.rotate(p.rot);
+      cctx.fillStyle = p.c; cctx.fillRect(-p.r / 2, -p.r / 2, p.r, p.r * 1.4); cctx.restore();
+    }
+    if (parts.length) { raf = requestAnimationFrame(loopConfetti); }
+    else { cctx.clearRect(0, 0, ccv.width, ccv.height); raf = null; }
+  }
+
+  var routes = {};
+  function go(name, params) {
+    nav++;
+    AUDIO.stop();
+    var tEl = $('#toast'); if (tEl) tEl.classList.remove('on');
+    var fn = routes[name] || routes.home;
+    view.innerHTML = '';
+    fn(view, params || {});
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  $('#btnHome').addEventListener('click', function () { AUDIO.sfx('click'); go('home'); });
+  $('#btnSound').addEventListener('click', function () {
+    state.settings.voice = !state.settings.voice;
+    state.settings.sfx = state.settings.voice;
+    AUDIO.enabled = state.settings.voice; AUDIO.sfxOn = state.settings.sfx;
+    this.style.opacity = state.settings.voice ? 1 : 0.45;
+    saveState();
+    if (state.settings.voice) AUDIO.speak('الصوت شغال');
+  });
+
+  /* ---------- HOME ---------- */
+  routes.home = function (host) {
+    var items = [
+      ['listen', 'listen', '#ff8a3d', 'اسمع الاسم', 'حمزة… حمزة'],
+      ['letters', 'letters', '#4dabf7', 'اتعرف على الحروف', 'ح م ز ة'],
+      ['trace', 'pencil', '#9c36b5', 'امشي على النقط', 'حرف حرف'],
+      ['build', 'puzzle', '#2f9e44', 'ركّب الاسم', 'بالترتيب'],
+      ['write', 'palette', '#ff6b9d', 'اكتب لوحدك', 'أماكن كتير'],
+      ['say', 'mic', '#f2691f', 'قول اسمك', 'اسمع نفسك']
+    ];
+    var cards = items.map(function (it) {
+      var done = state.acts[it[0]];
+      return '<button class="card' + (done ? ' starred' : '') + '" data-go="' + it[0] + '">' +
+        '<span class="badge">' + (done ? '⭐' : '') + '</span>' +
+        '<span class="ico" style="color:' + it[2] + '">' + I(it[1]) + '</span>' +
+        '<span class="name">' + it[3] + '</span>' +
+        '<span class="mini">' + it[4] + '</span></button>';
+    }).join('');
+    host.innerHTML = '<div class="screen">' +
+      '<div class="hero" id="heroTap"><div class="word">حمزة</div>' +
+      '<div class="hint">' + M + ' اضغط على الاسم تسمعه</div></div>' +
+      '<div class="cards">' + cards + '</div>' +
+      '<button class="card wide' + (state.acts.test ? ' starred' : '') + '" data-go="test" style="margin-top:14px">' +
+      '<span class="ico" style="color:#f0a500">' + I('trophy') + '</span>' +
+      '<span class="txt"><span class="name">أنا بطل — شهادة حمزة</span>' +
+      '<span class="mini">اختبر نفسك وخد شهادة</span></span>' +
+      '<span style="font-size:22px">' + (state.acts.test ? '⭐' : '') + '</span></button>' +
+      '<div class="small" style="margin-top:18px"><button class="tab" id="toParent">' + I('family') + ' للماما وبابا</button></div>' +
+      '</div>';
+    $$('[data-go]', host).forEach(function (b) {
+      b.addEventListener('click', function () { AUDIO.sfx('tap'); go(b.getAttribute('data-go')); });
+    });
+    $('#heroTap', host).addEventListener('click', function () {
+      var w = $('.word', host);
+      w.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' });
+      AUDIO.speak('حمزة');
+    });
+    $('#toParent', host).addEventListener('click', function () { AUDIO.sfx('click'); go('parent'); });
+  };
+
+  /* ---------- LISTEN ---------- */
+  routes.listen = function (host) {
+    var chips = HAMZA.letters.map(function (l) { return '<button class="chip" data-lt="' + l.id + '">' + letterFig(l, { height: '38px' }) + '</button>'; }).join('');
+    host.innerHTML = '<div class="screen">' +
+      '<h1 class="title">اسمع اسمك</h1><p class="sub">حمزة… حمزة… حمزة</p>' +
+      '<div class="hero"><div class="word" id="bigWord">حمزة</div>' +
+      '<div class="hint">' + M + '</div></div>' +
+      '<div class="chips" id="chips">' + chips + '</div>' +
+      '<div class="stack" style="margin-top:8px">' +
+      '<button class="big-btn" id="playName">' + I('sound') + ' اسمع الاسم</button>' +
+      '<div class="row"><button class="big-btn alt" id="chant">' + I('sparkle') + ' غنّي معايا</button>' +
+      '<button class="big-btn alt" id="spell">' + I('letters') + ' هجّي الاسم</button></div>' +
+      '<button class="big-btn ghost" id="slow">🐢 اسمع الاسم ببطء</button></div>' +
+      '<div class="small" id="cnt">اسمع ٣ مرات وخد نجمة ⭐</div></div>';
+
+    var word = $('#bigWord', host);
+    function pulse() { word.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 620, easing: 'ease-out' }); }
+    function listened() {
+      state.listens = (state.listens || 0) + 1; saveState();
+      if (state.listens === 3) { toast('برافو يا حمزة! ⭐'); addStar('listen'); confetti(50); AUDIO.speak('برافو يا حمزة'); }
+      else if (state.listens > 3 && !state.acts.listen) addStar('listen');
+      $('#cnt', host).textContent = 'سمعت ' + state.listens + ' مرات ⭐';
+    }
+    $('#playName', host).addEventListener('click', function () { pulse(); AUDIO.speak('حمزة'); listened(); });
+    $('#slow', host).addEventListener('click', function () { pulse(); AUDIO.speak('حمزة', { rate: 0.5 }); listened(); });
+    $('#chant', host).addEventListener('click', function () {
+      var i = 0;
+      function beat() { if (i >= 3) { listened(); return; } pulse(); AUDIO.speak('حمزة'); i++; later(beat, 1150); }
+      beat();
+    });
+    $('#spell', host).addEventListener('click', function () {
+      var i = 0;
+      var cs = $$('#chips .chip', host);
+      function step() {
+        if (i >= HAMZA.letters.length) { later(function () { AUDIO.speak('حمزة'); pulse(); }, 900); return; }
+        cs.forEach(function (c) { c.classList.remove('active'); });
+        cs[i].classList.add('active');
+        AUDIO.speak(HAMZA.letters[i].name);
+        i++; later(step, 1000);
+      }
+      step();
+    });
+    $$('#chips .chip', host).forEach(function (c, i) {
+      c.addEventListener('click', function () {
+        AUDIO.sfx('tap'); c.classList.add('active');
+        AUDIO.speak(HAMZA.letters[i].name);
+        later(function () { c.classList.remove('active'); }, 700);
+      });
+    });
+  };
+
+  /* ---------- LETTERS ---------- */
+  routes.letters = function (host) {
+    var idx = 0, visited = {}, qIdx = 0, qOrder = [], qOpts = [];
+    function speakCurrent() { AUDIO.speak(HAMZA.letters[idx].name); }
+    function drawLearn() {
+      var L = HAMZA.letters[idx];
+      var chips = HAMZA.letters.map(function (l, i) {
+        return '<button class="chip' + (i === idx ? ' active' : '') + '" data-i="' + i + '">' + letterFig(l, { height: '36px' }) + '</button>';
+      }).join('');
+      host.innerHTML = '<div class="screen"><h1 class="title">اتعرف على الحروف</h1>' +
+        '<p class="sub">ده حرف ' + L.name + '</p>' +
+        '<div class="hero" style="padding:22px 10px"><div style="color:' + L.color + ';line-height:0">' + letterFig(L, { height: '150px', color: L.color }) + '</div>' +
+        '<div class="hint">حرف ' + L.name + '</div></div>' +
+        '<div class="chips">' + chips + '</div>' +
+        '<div class="row"><button class="big-btn alt" id="prev">السابق</button>' +
+        '<button class="big-btn" id="play">' + I('sound') + ' اسمعه</button>' +
+        '<button class="big-btn alt" id="next">التالي</button></div>' +
+        '<button class="big-btn green" id="quiz" style="margin-top:16px">' + I('search') + ' يلا نلعب</button></div>';
+      visited[L.id] = true;
+      $$('.chip', host).forEach(function (c) {
+        c.addEventListener('click', function () { idx = +c.getAttribute('data-i'); AUDIO.sfx('tap'); drawLearn(); speakCurrent(); });
+      });
+      $('#prev', host).addEventListener('click', function () { idx = (idx + HAMZA.letters.length - 1) % HAMZA.letters.length; AUDIO.sfx('click'); drawLearn(); });
+      $('#next', host).addEventListener('click', function () { idx = (idx + 1) % HAMZA.letters.length; AUDIO.sfx('click'); drawLearn(); });
+      $('#play', host).addEventListener('click', function () { AUDIO.sfx('tap'); speakCurrent(); });
+      $('#quiz', host).addEventListener('click', function () { qIdx = 0; qOrder = HAMZA.order.slice(); qOpts = []; drawQuiz(); });
+      if (Object.keys(visited).length === 4 && !state.acts.letters) addStar('letters');
+    }
+    function drawQuiz() {
+      if (qIdx >= qOrder.length) { finishQuiz(); return; }
+      var target = byId(qOrder[qIdx]);
+      if (!qOpts.length) {
+        var others = shuffle(HAMZA.order.filter(function (id) { return id !== target.id; })).slice(0, 2);
+        qOpts = shuffle([target.id].concat(others));
+      }
+      host.innerHTML = '<div class="screen"><h1 class="title">فين حرف ' + target.name + '؟</h1>' +
+        '<p class="sub">' + (qIdx + 1) + ' من ' + qOrder.length + '</p>' +
+        '<div class="hero" style="padding:14px"><div style="font-size:52px;color:#9c36b5">' + I('search') + '</div></div>' +
+        '<div class="quiz-options">' + qOpts.map(function (id) {
+          var L = byId(id); return '<button class="quiz-opt" data-id="' + id + '" style="color:' + L.color + '">' + letterFig(L, { height: '62px' }) + '</button>';
+        }).join('') + '</div>' +
+        '<button class="big-btn ghost" id="hear" style="margin-top:22px">' + I('sound') + ' اسمع الحرف</button></div>';
+      AUDIO.speak('فين حرف ' + target.name);
+      $('#hear', host).addEventListener('click', function () { AUDIO.speak(target.name); });
+      $$('.quiz-opt', host).forEach(function (b) {
+        b.addEventListener('click', function () {
+          var id = b.getAttribute('data-id');
+          if (id === target.id) {
+            b.classList.add('right'); AUDIO.sfx('win'); confetti(35);
+            AUDIO.speak(pick(PRAISE));
+            qIdx++; qOpts = [];
+            later(drawQuiz, 1100);
+          } else {
+            b.classList.add('wrong'); AUDIO.sfx('wrong');
+            AUDIO.speak('ده حرف ' + byId(id).name + '، دوّر على ' + target.name);
+            later(function () { b.classList.remove('wrong'); }, 500);
+          }
+        });
+      });
+    }
+    function finishQuiz() {
+      addStar('letters'); confetti(90);
+      host.innerHTML = '<div class="screen"><h1 class="title">برافو يا حمزة!</h1>' +
+        '<p class="sub">عرفت الحروف الأربعة</p>' +
+        '<div class="hero" style="padding:30px 12px"><div style="color:#f0a500">' + I('star') + '</div>' +
+        '<div class="word" style="margin-top:8px">حمزة</div></div>' +
+        '<div class="stack" style="margin-top:16px">' +
+        '<button class="big-btn" id="again">' + I('search') + ' العب تاني</button>' +
+        '<button class="big-btn alt" id="toTrace">' + I('pencil') + ' يلا نمشي على النقط</button>' +
+        '<button class="big-btn ghost" id="home">' + I('home') + ' الرئيسية</button></div></div>';
+      AUDIO.speak('برافو يا حمزة، عرفت الحروف');
+      $('#again', host).addEventListener('click', function () { qIdx = 0; qOpts = []; qOrder = shuffle(HAMZA.order); drawQuiz(); });
+      $('#toTrace', host).addEventListener('click', function () { go('trace'); });
+      $('#home', host).addEventListener('click', function () { go('home'); });
+    }
+    drawLearn();
+    later(speakCurrent, 400);
+  };
+
+  /* ---------- TRACE ---------- */
+  routes.trace = function (host, params) {
+    var mode = params.mode === 'word' ? 'word' : 'letter';
+    var li = params.letter ? Math.max(0, HAMZA.order.indexOf(params.letter)) : 0;
+    var step = 0;
+    var board = null;
+    function currentLetter() { return mode === 'word' ? byId(HAMZA.order[step]) : HAMZA.letters[li]; }
+
+    function draw() {
+      var L = currentLetter();
+      var pick2 = HAMZA.letters.map(function (l, i) {
+        var done = state.letters[l.id] ? ' done' : '';
+        return '<button class="chip' + (i === li && mode === 'letter' ? ' active' : '') + done + '" data-i="' + i + '">' + letterFig(l, { height: '36px' }) + '</button>';
+      }).join('');
+      host.innerHTML = '<div class="screen">' +
+        '<h1 class="title">امشي على النقط</h1>' +
+        '<p class="sub">' + (mode === 'word' ? 'نكتب الاسم حرف حرف' : 'امشي بإصبعك على النقط من الأول للآخر') + '</p>' +
+        '<div class="trace-top"><button class="model" id="modelBtn" aria-label="اسمع الحرف" style="color:' + L.color + '">' + letterFig(L, { height: '50px' }) + '</button>' +
+        '<div class="lbl">' + (mode === 'word' ? 'حرف ' + (step + 1) + ' من 4' : 'حرف ' + L.name) + '</div></div>' +
+        '<div class="trace-wrap"><div id="boardHost"></div></div>' +
+        '<div class="small" id="stepHint" style="margin:8px 0 2px">' + (L.steps && L.steps[0] ? L.steps[0] : '') + '</div>' +
+        '<div class="row"><button class="big-btn alt" id="demo">' + I('eye') + ' شوف الأول</button>' +
+        '<button class="big-btn ghost" id="again">' + I('replay') + ' من الأول</button></div>' +
+        (mode === 'letter' ? '<div class="chips" id="pick">' + pick2 + '</div>' +
+          '<button class="big-btn green" id="wordMode">' + I('sparkle') + ' اكتب الاسم كله</button>'
+          : '<button class="big-btn ghost" id="letterMode">' + I('pencil') + ' حرف حرف</button>') +
+        '</div>';
+
+      board = new TraceBoard($('#boardHost', host), {
+        strokes: L.strokes.map(function (d) { return { d: d, letterId: L.id }; }),
+        dots: L.dots, color: L.color,
+        onStroke: function (i) {
+          var el = $('#stepHint', host);
+          if (el && L.steps && L.steps[i]) el.textContent = L.steps[i];
+        },
+        onDots: function () { AUDIO.speak('حط النقط'); var el = $('#stepHint', host); if (el) el.textContent = 'حط النقط بالإصبع'; },
+        onDone: function () { done(L); }
+      });
+
+      $('#modelBtn', host).addEventListener('click', function () { AUDIO.sfx('tap'); AUDIO.speak(L.name); });
+      $('#demo', host).addEventListener('click', function () {
+        AUDIO.speak(L.name);
+        board.demo(function () { AUDIO.speak('دورك، امشي على النقط'); });
+      });
+      $('#again', host).addEventListener('click', function () { board.reset(); AUDIO.sfx('click'); });
+      if (mode === 'letter') {
+        $$('#pick .chip', host).forEach(function (c) {
+          c.addEventListener('click', function () { li = +c.getAttribute('data-i'); AUDIO.sfx('tap'); draw(); });
+        });
+        $('#wordMode', host).addEventListener('click', function () { mode = 'word'; step = 0; draw(); });
+      } else {
+        $('#letterMode', host).addEventListener('click', function () { mode = 'letter'; draw(); });
+      }
+      later(function () { AUDIO.speak(mode === 'word' ? 'حرف ' + L.name : 'امشي على النقط'); }, 300);
+    }
+
+    function done(L) {
+      confetti(90);
+      AUDIO.sfx('win');
+      state.letters[L.id] = (state.letters[L.id] || 0) + 1; saveState();
+      addStar('trace');
+      toast('برافو يا حمزة! ⭐');
+      AUDIO.speak(L.name + '! ' + pick(PRAISE));
+      if (mode === 'word') {
+        if (step < 3) {
+          step++;
+          later(draw, 1600);
+        } else {
+          later(function () {
+            confetti(140);
+            host.innerHTML = '<div class="screen"><h1 class="title">كتبت اسمك!</h1>' +
+              '<p class="sub">حاء… ميم… زاي… تاء مربوطة</p>' +
+              '<div class="hero" style="padding:34px 12px"><div class="word" style="font-size:72px">حمزة</div>' +
+              '<div class="hint">' + M + ' برافو يا حمزة</div></div>' +
+              '<div class="stack" style="margin-top:16px">' +
+              '<button class="big-btn" id="againAll">' + I('pencil') + ' اكتبه تاني</button>' +
+              '<button class="big-btn alt" id="toWrite">' + I('palette') + ' اكتب لوحدك</button>' +
+              '<button class="big-btn ghost" id="home">' + I('home') + ' الرئيسية</button></div></div>';
+            AUDIO.speak('حمزة! كتبت اسمك، برافو يا حمزة');
+            $('#againAll', host).addEventListener('click', function () { step = 0; draw(); });
+            $('#toWrite', host).addEventListener('click', function () { go('write'); });
+            $('#home', host).addEventListener('click', function () { go('home'); });
+          }, 1400);
+        }
+      } else {
+        later(function () {
+          li = (li + 1) % HAMZA.letters.length;
+          toast('الحرف اللي بعده ⭐', 1600);
+          draw();
+        }, 2200);
+      }
+    }
+    draw();
+  };
+
+  /* ---------- BUILD ---------- */
+  routes.build = function (host) {
+    var placed = [];
+    var tiles = shuffle(HAMZA.order);
+    function draw() {
+      var slots = HAMZA.order.map(function (id, i) {
+        var filled = placed[i];
+        return '<div class="slot' + (filled ? ' filled' : (i === placed.length ? ' next' : '')) + '">' + (filled ? letterFig(byId(filled), { height: '42px' }) : '') + '</div>';
+      }).join('');
+      var tls = tiles.map(function (id) {
+        var used = placed.indexOf(id) >= 0;
+        return '<button class="tile' + (used ? ' used' : '') + '" data-id="' + id + '" style="color:' + byId(id).color + '">' + letterFig(byId(id), { height: '44px' }) + '</button>';
+      }).join('');
+      host.innerHTML = '<div class="screen"><h1 class="title">ركّب الاسم</h1>' +
+        '<p class="sub">من اليمين للشمال: حاء… ميم… زاي… تاء مربوطة</p>' +
+        '<div class="slots" id="slots">' + slots + '</div>' +
+        '<div class="tiles" id="tiles">' + tls + '</div>' +
+        '<div class="row" style="margin-top:22px"><button class="big-btn alt" id="hear">' + I('sound') + ' اسمع الاسم</button>' +
+        '<button class="big-btn ghost" id="reset">' + I('replay') + ' من الأول</button></div></div>';
+      $('#hear', host).addEventListener('click', function () { AUDIO.speak('حمزة'); });
+      $('#reset', host).addEventListener('click', function () { placed = []; tiles = shuffle(HAMZA.order); draw(); });
+      $$('.tile', host).forEach(function (b) {
+        b.addEventListener('click', function () {
+          var id = b.getAttribute('data-id');
+          var need = HAMZA.order[placed.length];
+          if (id === need) {
+            placed.push(id); AUDIO.sfx('pop'); AUDIO.speak(byId(id).name);
+            if (placed.length === HAMZA.order.length) { draw(); later(finish, 450); }
+            else draw();
+          } else {
+            b.classList.add('wiggle'); AUDIO.sfx('wrong');
+            AUDIO.speak('ده حرف ' + byId(id).name + '، ناقصنا ' + byId(need).name);
+            later(function () { b.classList.remove('wiggle'); }, 450);
+          }
+        });
+      });
+    }
+    function finish() {
+      confetti(110); AUDIO.sfx('win'); addStar('build');
+      host.innerHTML = '<div class="screen"><h1 class="title">الاسم جاهز!</h1>' +
+        '<div class="hero" style="padding:34px 12px"><div class="word" style="font-size:74px">حمزة</div>' +
+        '<div class="hint">' + M + ' ركّبته صح</div></div>' +
+        '<div class="stack" style="margin-top:16px"><button class="big-btn" id="again">' + I('puzzle') + ' العب تاني</button>' +
+        '<button class="big-btn alt" id="toTrace">' + I('pencil') + ' امشي على النقط</button>' +
+        '<button class="big-btn ghost" id="home">' + I('home') + ' الرئيسية</button></div></div>';
+      AUDIO.speak('حمزة! ركّبت الاسم صح، برافو يا حمزة');
+      $('#again', host).addEventListener('click', function () { placed = []; tiles = shuffle(HAMZA.order); draw(); });
+      $('#toTrace', host).addEventListener('click', function () { go('trace', { mode: 'word' }); });
+      $('#home', host).addEventListener('click', function () { go('home'); });
+    }
+    draw();
+  };
+
+  /* ---------- WRITE ---------- */
+  var SURFACES = [
+    { id: 'board', name: 'سبورة', bg: '#22503c', ink: '#f7fff9', guide: 'rgba(255,255,255,.16)', w: 9 },
+    { id: 'sand', name: 'رملة', bg: '#f0dcb4', ink: '#8a5a2b', guide: 'rgba(120,80,40,.20)', w: 13 },
+    { id: 'paper', name: 'ورقة', bg: '#ffffff', ink: '#1c3faa', guide: 'rgba(0,0,0,.10)', w: 6, lines: true },
+    { id: 'glow', name: 'ضوء', bg: '#0f1226', ink: '#7cf5ff', guide: 'rgba(124,245,255,.20)', w: 10 },
+    { id: 'rainbow', name: 'ألوان', bg: '#fffdf6', ink: 'rainbow', guide: 'rgba(0,0,0,.09)', w: 11 }
+  ];
+  routes.write = function (host) {
+    var si = 0, strokes = [], drawing = false, cur = null, guide = state.settings.guide !== false;
+    host.innerHTML = '<div class="screen"><h1 class="title">اكتب لوحدك</h1>' +
+      '<p class="sub">جرّب في أي مكان تحبه</p>' +
+      '<div class="tabs" id="tabs">' + SURFACES.map(function (s, i) {
+        return '<button class="tab' + (i === 0 ? ' on' : '') + '" data-i="' + i + '">' + s.name + '</button>';
+      }).join('') + '</div>' +
+      '<div class="board-wrap"><canvas class="board" id="pad"></canvas></div>' +
+      '<div class="tools"><button class="icon-btn" id="hear">' + I('sound') + ' اسمع</button>' +
+      '<button class="icon-btn" id="guideBtn">' + I('eye') + ' إرشاد</button>' +
+      '<button class="icon-btn" id="clear">' + I('eraser') + ' امسح</button>' +
+      '<button class="icon-btn" id="save">' + I('save') + ' احفظ</button></div>' +
+      '<div class="gallery" id="gallery"></div>' +
+      '<div class="small">كل رسمة تحفظها هتلاقيها هنا</div></div>';
+
+    var cv = $('#pad', host), ctx = cv.getContext('2d'), DPR = Math.min(window.devicePixelRatio || 1, 2.5), W = 0, H = 0;
+    function setup() {
+      var r = cv.getBoundingClientRect();
+      W = r.width; H = r.height;
+      cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+      redraw();
+    }
+    function redraw() {
+      var S = SURFACES[si];
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H);
+      if (S.lines) {
+        ctx.strokeStyle = 'rgba(60,90,200,.25)'; ctx.lineWidth = 1; ctx.setLineDash([6, 6]);
+        for (var i = 1; i <= 3; i++) { var y = H * (0.28 + i * 0.2); ctx.beginPath(); ctx.moveTo(8, y); ctx.lineTo(W - 8, y); ctx.stroke(); }
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(220,60,60,.45)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(8, H * 0.68); ctx.lineTo(W - 8, H * 0.68); ctx.stroke();
+      }
+      if (guide) {
+        ctx.save();
+        ctx.fillStyle = S.guide; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        var fs = Math.min(W * 0.34, H * 0.5);
+        ctx.font = '800 ' + fs + 'px Baloo, Tahoma, sans-serif';
+        ctx.fillText('حمزة', W / 2, H * 0.68);
+        ctx.restore();
+      }
+      strokes.forEach(function (st) { paint(st); });
+    }
+    function paint(st) {
+      if (st.pts.length < 2) return;
+      var S = SURFACES[si];
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = st.color || S.ink; ctx.lineWidth = S.w;
+      ctx.beginPath(); ctx.moveTo(st.pts[0].x, st.pts[0].y);
+      for (var i = 1; i < st.pts.length; i++) ctx.lineTo(st.pts[i].x, st.pts[i].y);
+      ctx.stroke();
+    }
+    function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    cv.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+      drawing = true;
+      var S = SURFACES[si];
+      var color = S.ink === 'rainbow' ? 'hsl(' + Math.floor(Math.random() * 360) + ',85%,55%)' : S.ink;
+      cur = { pts: [pos(e)], color: color }; strokes.push(cur);
+      paint(cur);
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (!drawing || !cur) return;
+      e.preventDefault();
+      var p = pos(e); var last = cur.pts[cur.pts.length - 1];
+      if (Math.hypot(p.x - last.x, p.y - last.y) < 2) return;
+      cur.pts.push(p);
+      paint(cur);
+    });
+    function end() { drawing = false; cur = null; }
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('pointerleave', end);
+
+    $$('#tabs .tab', host).forEach(function (t) {
+      t.addEventListener('click', function () {
+        si = +t.getAttribute('data-i');
+        $$('#tabs .tab', host).forEach(function (x) { x.classList.remove('on'); });
+        t.classList.add('on'); strokes = []; AUDIO.sfx('click'); redraw();
+      });
+    });
+    $('#hear', host).addEventListener('click', function () { AUDIO.speak('حمزة'); });
+    $('#guideBtn', host).addEventListener('click', function () { guide = !guide; state.settings.guide = guide; saveState(); redraw(); });
+    $('#clear', host).addEventListener('click', function () { strokes = []; AUDIO.sfx('slide'); redraw(); });
+    $('#save', host).addEventListener('click', function () {
+      try {
+        var url = cv.toDataURL('image/jpeg', 0.7);
+        state.gallery.unshift(url); if (state.gallery.length > 8) state.gallery.pop();
+        saveState(); renderGallery(); addStar('write'); confetti(60);
+        toast('برافو! حفظنا رسمتك ⭐'); AUDIO.speak('برافو يا حمزة');
+      } catch (e) { toast('مش قادر أحفظ'); }
+    });
+    function renderGallery() {
+      var g = $('#gallery', host);
+      g.innerHTML = state.gallery.map(function (u) { return '<img src="' + u + '" alt="كتابة حمزة">'; }).join('');
+    }
+    later(setup, 60);
+    renderGallery();
+  };
+
+  /* ---------- SAY ---------- */
+  routes.say = function (host) {
+    var rec = null, chunks = [], stream = null, url = null, recording = false;
+    host.innerHTML = '<div class="screen"><h1 class="title">قول اسمك</h1>' +
+      '<p class="sub">اسمع… وبعدين قول «حمزة»</p>' +
+      '<div class="hero" style="padding:30px 12px"><div class="word">حمزة</div>' +
+      '<div class="hint">' + M + '</div></div>' +
+      '<div class="stack" style="margin-top:14px">' +
+      '<div class="row"><button class="big-btn alt" id="hear">' + I('sound') + ' اسمع</button>' +
+      '<button class="big-btn alt" id="slowSay">🐢 ببطء</button></div>' +
+      '<button class="big-btn pink" id="mic">' + I('mic') + ' اضغط واتكلم</button>' +
+      '<div id="playerWrap"></div>' +
+      '</div><div class="small" id="status">اضغط الزرار واتكلم بصوت واضح</div></div>';
+    $('#hear', host).addEventListener('click', function () { AUDIO.speak('حمزة'); });
+    $('#slowSay', host).addEventListener('click', function () { AUDIO.speak('حمزة', { rate: 0.5 }); });
+    var micBtn = $('#mic', host);
+    micBtn.addEventListener('click', function () { if (!recording) startRec(); else stopRec(); });
+    function setStatus(t) { $('#status', host).textContent = t; }
+    function startRec() {
+      if (!navigator.mediaDevices || !window.MediaRecorder) { setStatus('المايك مش متاح في المتصفح ده'); return; }
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+        stream = s; chunks = []; rec = new MediaRecorder(s);
+        rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        rec.onstop = function () {
+          var blob = new Blob(chunks, { type: chunks[0] ? chunks[0].type : 'audio/webm' });
+          if (url) URL.revokeObjectURL(url);
+          url = URL.createObjectURL(blob);
+          $('#playerWrap', host).innerHTML = '<audio id="myVoice" controls style="width:100%;margin-top:12px" src="' + url + '"></audio>' +
+            '<div class="small">دي كلمتك — اسمعها كويس</div>';
+          var a = $('#myVoice', host);
+          a.addEventListener('play', function () { if (!state.acts.say) { addStar('say'); confetti(50); toast('سمعنا صوتك! ⭐'); } });
+          setStatus('برافو! دلوقتي اسمع نفسك');
+          AUDIO.speak('برافو يا حمزة');
+        };
+        rec.start(); recording = true;
+        micBtn.innerHTML = I('micstop') + ' خلصت، اسمع نفسك';
+        setStatus('بتسجل… قول «حمزة»');
+        later(function () { if (recording) stopRec(); }, 6000);
+      }).catch(function () {
+        setStatus('مش قادر أوصل للمايك — اسمع الاسم وجرّب تاني');
+        AUDIO.speak('مش قادر أوصل للمايك');
+      });
+    }
+    function stopRec() {
+      recording = false; micBtn.innerHTML = I('mic') + ' اضغط واتكلم';
+      if (rec && rec.state !== 'inactive') rec.stop();
+      if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    }
+  };
+
+  /* ---------- TEST + CERTIFICATE ---------- */
+  routes.test = function (host) {
+    var zoneCounts = [0, 0, 0, 0], zoneMinY = [1e9, 1e9, 1e9, 1e9], zoneMaxY = [-1e9, -1e9, -1e9, -1e9];
+    var firstOrder = [], drawing = false, cur = null, strokes = [];
+    host.innerHTML = '<div class="screen"><h1 class="title">أنا بطل</h1>' +
+      '<p class="sub">اكتب اسمك لوحدك من غير مساعدة</p>' +
+      '<div class="trace-top"><div class="model">حمزة</div><div class="lbl">اكتب في الأربع خانات</div></div>' +
+      '<div class="board-wrap"><canvas class="board" id="pad" style="aspect-ratio:5/3"></canvas></div>' +
+      '<div class="row" style="margin-top:14px"><button class="big-btn alt" id="hear">' + I('sound') + ' اسمع الاسم</button>' +
+      '<button class="big-btn ghost" id="clear">' + I('eraser') + ' امسح</button></div>' +
+      '<button class="big-btn green" id="check" style="margin-top:14px">' + I('check') + ' خلصت</button>' +
+      '<div class="small">من اليمين للشمال: حاء… ميم… زاي… تاء مربوطة</div></div>';
+
+    var cv = $('#pad', host), ctx = cv.getContext('2d'), DPR = Math.min(window.devicePixelRatio || 1, 2.5), W = 0, H = 0;
+    function setup() {
+      var r = cv.getBoundingClientRect(); W = r.width; H = r.height;
+      cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+      redraw();
+    }
+    function zoneOf(x) { var z = Math.floor((W - x) / (W / 4)); return Math.max(0, Math.min(3, z)); }
+    function redraw() {
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(200,190,175,.85)'; ctx.lineWidth = 2; ctx.setLineDash([8, 7]);
+      for (var i = 1; i < 4; i++) { var x = W * i / 4; ctx.beginPath(); ctx.moveTo(x, H * 0.12); ctx.lineTo(x, H * 0.88); ctx.stroke(); }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(220,90,90,.5)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(6, H * 0.78); ctx.lineTo(W - 6, H * 0.78); ctx.stroke();
+      strokes.forEach(function (st) {
+        if (st.pts.length < 2) return;
+        ctx.strokeStyle = '#23406e'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(st.pts[0].x, st.pts[0].y);
+        for (var i = 1; i < st.pts.length; i++) ctx.lineTo(st.pts[i].x, st.pts[i].y);
+        ctx.stroke();
+      });
+    }
+    function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    function mark(p) {
+      var z = zoneOf(p.x);
+      zoneCounts[z]++;
+      if (p.y < zoneMinY[z]) zoneMinY[z] = p.y;
+      if (p.y > zoneMaxY[z]) zoneMaxY[z] = p.y;
+      if (firstOrder.indexOf(z) < 0) firstOrder.push(z);
+    }
+    cv.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+      drawing = true;
+      var p = pos(e); cur = { pts: [p] }; strokes.push(cur);
+      mark(p); mark(p);
+      redraw();
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (!drawing || !cur) return; e.preventDefault();
+      var p = pos(e); var last = cur.pts[cur.pts.length - 1];
+      if (Math.hypot(p.x - last.x, p.y - last.y) < 2) return;
+      cur.pts.push(p); mark(p); redraw();
+    });
+    function end() { drawing = false; cur = null; }
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('pointerleave', end);
+    $('#hear', host).addEventListener('click', function () { AUDIO.speak('حمزة'); });
+    $('#clear', host).addEventListener('click', function () {
+      strokes = []; zoneCounts = [0, 0, 0, 0]; firstOrder = [];
+      zoneMinY = [1e9, 1e9, 1e9, 1e9]; zoneMaxY = [-1e9, -1e9, -1e9, -1e9];
+      redraw(); AUDIO.sfx('slide');
+    });
+    $('#check', host).addEventListener('click', function () {
+      var ink = zoneCounts.every(function (c) { return c >= 12; });
+      var tall = true;
+      for (var z = 0; z < 4; z++) {
+        var ext = zoneMaxY[z] - zoneMinY[z];
+        if (!(ext >= H * 0.13)) tall = false;
+      }
+      var order = true;
+      for (var i = 1; i < firstOrder.length; i++) if (firstOrder[i] < firstOrder[i - 1]) order = false;
+      var rightFirst = firstOrder.length === 4 && firstOrder[0] === 0;
+      if (ink && tall && order && rightFirst) certificate();
+      else {
+        AUDIO.sfx('wrong');
+        toast('جرب تاني، إنت قريب! ✏️', 2600);
+        AUDIO.speak('قربت خالص، جرب تاني من اليمين للشمال');
+        var btn = $('#check', host);
+        if (!ink) btn.innerHTML = I('pencil') + ' لسه فيه خانة فاضية';
+        else if (!tall) btn.innerHTML = I('pencil') + ' اكتب الحرف أكبر';
+        else if (!rightFirst) btn.innerHTML = I('pencil') + ' ابدأ من اليمين الأول';
+      }
+    });
+    function certificate() {
+      addStar('test'); confetti(160); AUDIO.sfx('win');
+      var url = null;
+      try { url = cv.toDataURL('image/jpeg', 0.8); } catch (e) { }
+      var today = new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
+      host.innerHTML = '<div class="screen"><h1 class="title">مبروك يا حمزة!</h1>' +
+        '<div class="cert"><div style="color:#f0a500">' + I('trophy') + '</div><h2>شهادة بطل</h2>' +
+        '<div class="big">حمزة</div>' +
+        '<div style="font-size:20px;font-weight:800">بيعرف يكتب اسمه ✍️</div>' +
+        (url ? '<img src="' + url + '" style="width:100%;border-radius:18px;margin:12px 0;border:2px solid #ffe6c7">' : '') +
+        '<div class="meta">' + today + ' · ⭐ ' + state.stars + ' نجمة</div></div>' +
+        '<div class="stack" style="margin-top:16px">' +
+        '<button class="big-btn" id="saveCert">' + I('save') + ' احفظ الشهادة</button>' +
+        '<button class="big-btn alt" id="again">' + I('pencil') + ' اكتب تاني</button>' +
+        '<button class="big-btn ghost" id="home">' + I('home') + ' الرئيسية</button></div></div>';
+      AUDIO.speak('مبروك يا حمزة، إنت بطل، بيعرف تكتب اسمك');
+      $('#saveCert', host).addEventListener('click', function () { saveCertificate(url, today); });
+      $('#again', host).addEventListener('click', function () { go('test'); });
+      $('#home', host).addEventListener('click', function () { go('home'); });
+    }
+    function saveCertificate(drawingURL, dateStr) {
+      var c = document.createElement('canvas'); c.width = 1000; c.height = 1400;
+      var x = c.getContext('2d');
+      var g = x.createLinearGradient(0, 0, 0, 1400); g.addColorStop(0, '#fff6ea'); g.addColorStop(1, '#ffe9f3');
+      x.fillStyle = g; x.fillRect(0, 0, 1000, 1400);
+      x.strokeStyle = '#ffd166'; x.lineWidth = 26; x.strokeRect(30, 30, 940, 1340);
+      x.fillStyle = '#2b2350'; x.textAlign = 'center';
+      x.font = '800 62px Baloo, Tahoma, sans-serif'; x.fillText('شهادة بطل', 500, 180);
+      x.font = '800 150px Baloo, Tahoma, sans-serif'; x.fillStyle = '#ff8a3d'; x.fillText('حمزة', 500, 390);
+      x.font = '700 46px Baloo, Tahoma, sans-serif'; x.fillStyle = '#2b2350';
+      x.fillText('بيعرف يكتب اسمه', 500, 490);
+      function download(canvas) {
+        var a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png'); a.download = 'hamza-certificate.png';
+        document.body.appendChild(a); a.click(); a.remove();
+        toast('الشهادة اتحفظت 🎉');
+      }
+      function footer() {
+        x.font = '600 38px Baloo, Tahoma, sans-serif'; x.fillStyle = '#7d7499';
+        x.fillText(dateStr + '  ·  ⭐ ' + state.stars, 500, 1300);
+      }
+      if (drawingURL) {
+        var img = new Image();
+        img.onload = function () {
+          var w = 760, h = w * img.height / img.width;
+          x.drawImage(img, (1000 - w) / 2, 545, w, h);
+          footer(); download(c);
+        };
+        img.src = drawingURL;
+      } else { footer(); download(c); }
+    }
+    later(setup, 60);
+  };
+
+  /* ---------- PARENT ---------- */
+  routes.parent = function (host) {
+    var done = Object.keys(state.acts).filter(function (k) { return state.acts[k]; });
+    var lettersDone = HAMZA.order.filter(function (id) { return state.letters[id]; }).length;
+    host.innerHTML = '<div class="screen"><h1 class="title">للماما وبابا</h1>' +
+      '<p class="sub">إزاي تستخدموا التطبيق مع حمزة</p>' +
+      '<div class="note"><h3>الخطة اليومية (٥–٧ دقايق)</h3><ul>' +
+      '<li><b>١. اسمع الاسم</b> — دقيقة: اسمعوا «حمزة» مع بعض وهو بيبص على الاسم.</li>' +
+      '<li><b>٢. اتعرف على الحروف</b> — دقيقتين: حاء… ميم… زاي… تاء مربوطة، واحد واحد.</li>' +
+      '<li><b>٣. امشي على النقط</b> — دقيقتين: بإصبعه على الشاشة، وإيدك فوق إيده أول مرات.</li>' +
+      '<li><b>٤. اكتب لوحدك</b> — دقيقة: أي مكان بيحبه (سبورة، رملة، ورقة).</li></ul></div>' +
+      '<div class="note" style="margin-top:14px"><h3>مهم لمتلازمة داون</h3><ul>' +
+      '<li>خطوات قصيرة وتكرار كتير — التطبيق بيقول نفس الحاجة بصوت وإشارة وصورة.</li>' +
+      '<li>مفيش «غلط» ولا وقت — بس تشجيع، والصح بيتعلّم بالتكرار.</li>' +
+      '<li>قول «برافو» على المحاولة مش على النتيجة بس.</li>' +
+      '<li>ابدأ بإيدك على إيده (مساعدة كاملة)، وبعدين سيبها شوية بشوية.</li>' +
+      '<li>لو تعب أو فقد التركيز: وقّفوا وارجعوا بعدين. الجلسة القصيرة أحسن.</li></ul></div>' +
+      '<div class="note" style="margin-top:14px"><h3>تقدّم حمزة</h3>' +
+      '<div><span class="pill">⭐ ' + state.stars + ' نجمة</span>' +
+      '<span class="pill">حروف اتقنها: ' + lettersDone + '/4</span>' +
+      '<span class="pill">أنشطة: ' + done.length + '/7</span></div>' +
+      '<div style="margin-top:10px;font-size:16px;color:#7d7499">الحروف: ' + HAMZA.order.map(function (id) {
+        return byId(id).char + (state.letters[id] ? ' ✓' : ' —');
+      }).join(' · ') + '</div></div>' +
+      '<div class="note" style="margin-top:14px"><h3>الصوت</h3>' +
+      '<div style="font-size:16px">' + (AUDIO.hasArabicVoice() ? 'صوت عربي متاح على الجهاز ✅' : 'مفيش صوت عربي على الجهاز — التطبيق بيستخدم نغمات. تقدر تنزّل صوت عربي من إعدادات الجهاز (Google TTS).') + '</div></div>' +
+      '<div class="stack" style="margin-top:16px">' +
+      '<button class="big-btn ghost" id="reset">' + I('eraser') + ' امسح التقدم وأبدأ من الأول</button>' +
+      '<button class="big-btn alt" id="home">' + I('home') + ' رجوع</button></div></div>';
+    $('#home', host).addEventListener('click', function () { go('home'); });
+    $('#reset', host).addEventListener('click', function () {
+      if (confirm('متأكد إنك عايز تمسح كل التقدم والنجوم؟')) {
+        state = clone(DEFAULT); saveState(); renderStars(); go('home');
+      }
+    });
+  };
+
+  /* ---------- boot ---------- */
+  AUDIO.init();
+  AUDIO.enabled = state.settings.voice !== false;
+  AUDIO.sfxOn = state.settings.sfx !== false;
+  var sb = $('#btnSound');
+  if (sb) { sb.innerHTML = I('sound'); sb.style.opacity = AUDIO.enabled ? 1 : 0.45; }
+  renderStars();
+  document.addEventListener('pointerdown', function () { AUDIO.init(); AUDIO.unlock(); }, { once: true });
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { }); });
+  }
+  go('home');
+  window.HAMZA_GO = go;
+})();
