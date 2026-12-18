@@ -73,6 +73,7 @@
   }
 
   function later(fn, ms) { var t = nav; return setTimeout(function () { if (t === nav) fn(); }, ms); }
+  function sayLetter(L) { AUDIO.say(AUDIO.letterKey(L.id), L.name); }
   var I = window.svgIcon, M = window.MASCOT;
 
   function renderStars() { var e = $('#starCount'); if (e) e.textContent = state.stars; }
@@ -167,7 +168,7 @@
     $('#heroTap', host).addEventListener('click', function () {
       var w = $('.word', host);
       w.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' });
-      AUDIO.speak('حمزة');
+      AUDIO.say('name', 'حمزة');
     });
     $('#toParent', host).addEventListener('click', function () { AUDIO.sfx('click'); go('parent'); });
   };
@@ -191,33 +192,34 @@
     function pulse() { word.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 620, easing: 'ease-out' }); }
     function listened() {
       state.listens = (state.listens || 0) + 1; saveState();
-      if (state.listens === 3) { toast('برافو يا حمزة! ⭐'); addStar('listen'); confetti(50); AUDIO.speak('برافو يا حمزة'); }
+      if (state.listens === 3) { toast('برافو يا حمزة! ⭐'); addStar('listen'); confetti(50); AUDIO.say('bravo', 'برافو يا حمزة'); }
       else if (state.listens > 3 && !state.acts.listen) addStar('listen');
       $('#cnt', host).textContent = 'سمعت ' + state.listens + ' مرات ⭐';
     }
-    $('#playName', host).addEventListener('click', function () { pulse(); AUDIO.speak('حمزة'); listened(); });
-    $('#slow', host).addEventListener('click', function () { pulse(); AUDIO.speak('حمزة', { rate: 0.5 }); listened(); });
+    $('#playName', host).addEventListener('click', function () { pulse(); AUDIO.say('name', 'حمزة'); listened(); });
+    $('#slow', host).addEventListener('click', function () { pulse(); AUDIO.say('name', 'حمزة', { rate: 0.6 }); listened(); });
     $('#chant', host).addEventListener('click', function () {
       var i = 0;
-      function beat() { if (i >= 3) { listened(); return; } pulse(); AUDIO.speak('حمزة'); i++; later(beat, 1150); }
+      function beat() { if (i >= 3) { listened(); return; } pulse(); AUDIO.say('name', 'حمزة'); i++; later(beat, 1250); }
       beat();
     });
     $('#spell', host).addEventListener('click', function () {
       var i = 0;
       var cs = $$('#chips .chip', host);
+      AUDIO.say('spell', 'حاء، ميم، زاي، تاء مربوطة، حمزة');
       function step() {
-        if (i >= HAMZA.letters.length) { later(function () { AUDIO.speak('حمزة'); pulse(); }, 900); return; }
         cs.forEach(function (c) { c.classList.remove('active'); });
+        if (i >= HAMZA.letters.length) { pulse(); return; }
         cs[i].classList.add('active');
-        AUDIO.speak(HAMZA.letters[i].name);
         i++; later(step, 1000);
       }
       step();
     });
+    later(function () { AUDIO.say('name', 'حمزة'); }, 350);
     $$('#chips .chip', host).forEach(function (c, i) {
       c.addEventListener('click', function () {
         AUDIO.sfx('tap'); c.classList.add('active');
-        AUDIO.speak(HAMZA.letters[i].name);
+        sayLetter(HAMZA.letters[i]);
         later(function () { c.classList.remove('active'); }, 700);
       });
     });
@@ -226,7 +228,7 @@
   /* ---------- LETTERS ---------- */
   routes.letters = function (host) {
     var idx = 0, visited = {}, qIdx = 0, qOrder = [], qOpts = [];
-    function speakCurrent() { AUDIO.speak(HAMZA.letters[idx].name); }
+    function speakCurrent() { sayLetter(HAMZA.letters[idx]); }
     function drawLearn() {
       var L = HAMZA.letters[idx];
       var chips = HAMZA.letters.map(function (l, i) {
@@ -265,19 +267,19 @@
           var L = byId(id); return '<button class="quiz-opt" data-id="' + id + '" style="color:' + L.color + '">' + letterFig(L, { height: '62px' }) + '</button>';
         }).join('') + '</div>' +
         '<button class="big-btn ghost" id="hear" style="margin-top:22px">' + I('sound') + ' اسمع الحرف</button></div>';
-      AUDIO.speak('فين حرف ' + target.name);
-      $('#hear', host).addEventListener('click', function () { AUDIO.speak(target.name); });
+      AUDIO.say(AUDIO.letterKey(target.id), 'فين حرف ' + target.name);
+      $('#hear', host).addEventListener('click', function () { sayLetter(target); });
       $$('.quiz-opt', host).forEach(function (b) {
         b.addEventListener('click', function () {
           var id = b.getAttribute('data-id');
           if (id === target.id) {
             b.classList.add('right'); AUDIO.sfx('win'); confetti(35);
-            AUDIO.speak(pick(PRAISE));
+            AUDIO.say('correct', 'صح كده، برافو');
             qIdx++; qOpts = [];
             later(drawQuiz, 1100);
           } else {
             b.classList.add('wrong'); AUDIO.sfx('wrong');
-            AUDIO.speak('ده حرف ' + byId(id).name + '، دوّر على ' + target.name);
+            AUDIO.say('tryAgain', 'كمان مرة، إنت تقدر');
             later(function () { b.classList.remove('wrong'); }, 500);
           }
         });
@@ -293,7 +295,7 @@
         '<button class="big-btn" id="again">' + I('search') + ' العب تاني</button>' +
         '<button class="big-btn alt" id="toTrace">' + I('pencil') + ' يلا نمشي على النقط</button>' +
         '<button class="big-btn ghost" id="home">' + I('home') + ' الرئيسية</button></div></div>';
-      AUDIO.speak('برافو يا حمزة، عرفت الحروف');
+      AUDIO.say('bravo', 'برافو يا حمزة، عرفت الحروف');
       $('#again', host).addEventListener('click', function () { qIdx = 0; qOpts = []; qOrder = shuffle(HAMZA.order); drawQuiz(); });
       $('#toTrace', host).addEventListener('click', function () { go('trace'); });
       $('#home', host).addEventListener('click', function () { go('home'); });
@@ -341,10 +343,11 @@
         onDone: function () { done(L); }
       });
 
-      $('#modelBtn', host).addEventListener('click', function () { AUDIO.sfx('tap'); AUDIO.speak(L.name); });
+      $('#modelBtn', host).addEventListener('click', function () { AUDIO.sfx('tap'); sayLetter(L); });
       $('#demo', host).addEventListener('click', function () {
-        AUDIO.speak(L.name);
-        board.demo(function () { AUDIO.speak('دورك، امشي على النقط'); });
+        AUDIO.say('watchFirst', 'شوف الأول');
+        later(function () { sayLetter(L); }, 1700);
+        board.demo(function () { AUDIO.say('traceDots', 'امشي على النقط بإيدك'); });
       });
       $('#again', host).addEventListener('click', function () { board.reset(); AUDIO.sfx('click'); });
       if (mode === 'letter') {
@@ -355,7 +358,7 @@
       } else {
         $('#letterMode', host).addEventListener('click', function () { mode = 'letter'; draw(); });
       }
-      later(function () { AUDIO.speak(mode === 'word' ? 'حرف ' + L.name : 'امشي على النقط'); }, 300);
+      later(function () { if (mode === 'word') sayLetter(L); else AUDIO.say('traceDots', 'امشي على النقط بإيدك'); }, 300);
     }
 
     function done(L) {
@@ -364,7 +367,7 @@
       state.letters[L.id] = (state.letters[L.id] || 0) + 1; saveState();
       addStar('trace');
       toast('برافو يا حمزة! ⭐');
-      AUDIO.speak(L.name + '! ' + pick(PRAISE));
+      AUDIO.say('bravo', 'برافو يا حمزة!');
       if (mode === 'word') {
         if (step < 3) {
           step++;
@@ -380,7 +383,7 @@
               '<button class="big-btn" id="againAll">' + I('pencil') + ' اكتبه تاني</button>' +
               '<button class="big-btn alt" id="toWrite">' + I('palette') + ' اكتب لوحدك</button>' +
               '<button class="big-btn ghost" id="home">' + I('home') + ' الرئيسية</button></div></div>';
-            AUDIO.speak('حمزة! كتبت اسمك، برافو يا حمزة');
+            AUDIO.say('youDidIt', 'عملتها! حمزة بيكتب اسمه');
             $('#againAll', host).addEventListener('click', function () { step = 0; draw(); });
             $('#toWrite', host).addEventListener('click', function () { go('write'); });
             $('#home', host).addEventListener('click', function () { go('home'); });
@@ -416,19 +419,19 @@
         '<div class="tiles" id="tiles">' + tls + '</div>' +
         '<div class="row" style="margin-top:22px"><button class="big-btn alt" id="hear">' + I('sound') + ' اسمع الاسم</button>' +
         '<button class="big-btn ghost" id="reset">' + I('replay') + ' من الأول</button></div></div>';
-      $('#hear', host).addEventListener('click', function () { AUDIO.speak('حمزة'); });
+      $('#hear', host).addEventListener('click', function () { AUDIO.say('name', 'حمزة'); });
       $('#reset', host).addEventListener('click', function () { placed = []; tiles = shuffle(HAMZA.order); draw(); });
       $$('.tile', host).forEach(function (b) {
         b.addEventListener('click', function () {
           var id = b.getAttribute('data-id');
           var need = HAMZA.order[placed.length];
           if (id === need) {
-            placed.push(id); AUDIO.sfx('pop'); AUDIO.speak(byId(id).name);
+            placed.push(id); AUDIO.sfx('pop'); sayLetter(byId(id));
             if (placed.length === HAMZA.order.length) { draw(); later(finish, 450); }
             else draw();
           } else {
             b.classList.add('wiggle'); AUDIO.sfx('wrong');
-            AUDIO.speak('ده حرف ' + byId(id).name + '، ناقصنا ' + byId(need).name);
+            AUDIO.say('tryAgain', 'كمان مرة، إنت تقدر');
             later(function () { b.classList.remove('wiggle'); }, 450);
           }
         });
@@ -442,12 +445,13 @@
         '<div class="stack" style="margin-top:16px"><button class="big-btn" id="again">' + I('puzzle') + ' العب تاني</button>' +
         '<button class="big-btn alt" id="toTrace">' + I('pencil') + ' امشي على النقط</button>' +
         '<button class="big-btn ghost" id="home">' + I('home') + ' الرئيسية</button></div></div>';
-      AUDIO.speak('حمزة! ركّبت الاسم صح، برافو يا حمزة');
+      AUDIO.say('bravo', 'برافو يا حمزة!');
       $('#again', host).addEventListener('click', function () { placed = []; tiles = shuffle(HAMZA.order); draw(); });
       $('#toTrace', host).addEventListener('click', function () { go('trace', { mode: 'word' }); });
       $('#home', host).addEventListener('click', function () { go('home'); });
     }
     draw();
+    later(function () { AUDIO.say('letsWrite', 'يلا نكتب اسمك يا حمزة'); }, 350);
   };
 
   /* ---------- WRITE ---------- */
@@ -538,7 +542,7 @@
         t.classList.add('on'); strokes = []; AUDIO.sfx('click'); redraw();
       });
     });
-    $('#hear', host).addEventListener('click', function () { AUDIO.speak('حمزة'); });
+    $('#hear', host).addEventListener('click', function () { AUDIO.say('name', 'حمزة'); });
     $('#guideBtn', host).addEventListener('click', function () { guide = !guide; state.settings.guide = guide; saveState(); redraw(); });
     $('#clear', host).addEventListener('click', function () { strokes = []; AUDIO.sfx('slide'); redraw(); });
     $('#save', host).addEventListener('click', function () {
@@ -546,7 +550,7 @@
         var url = cv.toDataURL('image/jpeg', 0.7);
         state.gallery.unshift(url); if (state.gallery.length > 8) state.gallery.pop();
         saveState(); renderGallery(); addStar('write'); confetti(60);
-        toast('برافو! حفظنا رسمتك ⭐'); AUDIO.speak('برافو يا حمزة');
+        toast('برافو! حفظنا رسمتك ⭐'); AUDIO.say('excellent', 'ممتاز!');
       } catch (e) { toast('مش قادر أحفظ'); }
     });
     function renderGallery() {
@@ -555,6 +559,7 @@
     }
     later(setup, 60);
     renderGallery();
+    later(function () { AUDIO.say('writeAlone', 'اكتب لوحدك يا حمزة'); }, 350);
   };
 
   /* ---------- SAY ---------- */
@@ -570,8 +575,8 @@
       '<button class="big-btn pink" id="mic">' + I('mic') + ' اضغط واتكلم</button>' +
       '<div id="playerWrap"></div>' +
       '</div><div class="small" id="status">اضغط الزرار واتكلم بصوت واضح</div></div>';
-    $('#hear', host).addEventListener('click', function () { AUDIO.speak('حمزة'); });
-    $('#slowSay', host).addEventListener('click', function () { AUDIO.speak('حمزة', { rate: 0.5 }); });
+    $('#hear', host).addEventListener('click', function () { AUDIO.say('name', 'حمزة'); });
+    $('#slowSay', host).addEventListener('click', function () { AUDIO.say('name', 'حمزة', { rate: 0.6 }); });
     var micBtn = $('#mic', host);
     micBtn.addEventListener('click', function () { if (!recording) startRec(); else stopRec(); });
     function setStatus(t) { $('#status', host).textContent = t; }
@@ -589,7 +594,7 @@
           var a = $('#myVoice', host);
           a.addEventListener('play', function () { if (!state.acts.say) { addStar('say'); confetti(50); toast('سمعنا صوتك! ⭐'); } });
           setStatus('برافو! دلوقتي اسمع نفسك');
-          AUDIO.speak('برافو يا حمزة');
+          AUDIO.say('excellent', 'ممتاز!');
         };
         rec.start(); recording = true;
         micBtn.innerHTML = I('micstop') + ' خلصت، اسمع نفسك';
@@ -667,7 +672,7 @@
     });
     function end() { drawing = false; cur = null; }
     cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('pointerleave', end);
-    $('#hear', host).addEventListener('click', function () { AUDIO.speak('حمزة'); });
+    $('#hear', host).addEventListener('click', function () { AUDIO.say('name', 'حمزة'); });
     $('#clear', host).addEventListener('click', function () {
       strokes = []; zoneCounts = [0, 0, 0, 0]; firstOrder = [];
       zoneMinY = [1e9, 1e9, 1e9, 1e9]; zoneMaxY = [-1e9, -1e9, -1e9, -1e9];
@@ -687,7 +692,7 @@
       else {
         AUDIO.sfx('wrong');
         toast('جرب تاني، إنت قريب! ✏️', 2600);
-        AUDIO.speak('قربت خالص، جرب تاني من اليمين للشمال');
+        AUDIO.say('tryAgain', 'كمان مرة، إنت تقدر');
         var btn = $('#check', host);
         if (!ink) btn.innerHTML = I('pencil') + ' لسه فيه خانة فاضية';
         else if (!tall) btn.innerHTML = I('pencil') + ' اكتب الحرف أكبر';
@@ -709,7 +714,7 @@
         '<button class="big-btn" id="saveCert">' + I('save') + ' احفظ الشهادة</button>' +
         '<button class="big-btn alt" id="again">' + I('pencil') + ' اكتب تاني</button>' +
         '<button class="big-btn ghost" id="home">' + I('home') + ' الرئيسية</button></div></div>';
-      AUDIO.speak('مبروك يا حمزة، إنت بطل، بيعرف تكتب اسمك');
+      AUDIO.say('knows', 'حمزة بيعرف يكتب اسمه');
       $('#saveCert', host).addEventListener('click', function () { saveCertificate(url, today); });
       $('#again', host).addEventListener('click', function () { go('test'); });
       $('#home', host).addEventListener('click', function () { go('home'); });
