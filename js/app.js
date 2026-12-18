@@ -146,7 +146,7 @@
     var cards = items.map(function (it) {
       var done = state.acts[it[0]];
       return '<button class="card' + (done ? ' starred' : '') + '" data-go="' + it[0] + '">' +
-        '<span class="badge">' + (done ? '⭐' : '') + '</span>' +
+        '<span class="badge">' + (done ? I('star') : '') + '</span>' +
         '<span class="ico" style="color:' + it[2] + '">' + I(it[1]) + '</span>' +
         '<span class="name">' + it[3] + '</span>' +
         '<span class="mini">' + it[4] + '</span></button>';
@@ -159,7 +159,7 @@
       '<span class="ico" style="color:#f0a500">' + I('trophy') + '</span>' +
       '<span class="txt"><span class="name">أنا بطل — شهادة حمزة</span>' +
       '<span class="mini">اختبر نفسك وخد شهادة</span></span>' +
-      '<span style="font-size:22px">' + (state.acts.test ? '⭐' : '') + '</span></button>' +
+      '<span style="font-size:22px">' + (state.acts.test ? I('star') : '') + '</span></button>' +
       '<div class="small" style="margin-top:18px"><button class="tab" id="toParent">' + I('family') + ' للماما وبابا</button></div>' +
       '</div>';
     $$('[data-go]', host).forEach(function (b) {
@@ -185,16 +185,16 @@
       '<button class="big-btn" id="playName">' + I('sound') + ' اسمع الاسم</button>' +
       '<div class="row"><button class="big-btn alt" id="chant">' + I('sparkle') + ' غنّي معايا</button>' +
       '<button class="big-btn alt" id="spell">' + I('letters') + ' هجّي الاسم</button></div>' +
-      '<button class="big-btn ghost" id="slow">🐢 اسمع الاسم ببطء</button></div>' +
-      '<div class="small" id="cnt">اسمع ٣ مرات وخد نجمة ⭐</div></div>';
+      '<button class="big-btn ghost" id="slow">' + I('slow') + ' اسمع الاسم ببطء</button></div>' +
+      '<div class="small" id="cnt">اسمع ٣ مرات وخد نجمة ' + I('star') + '</div></div>';
 
     var word = $('#bigWord', host);
     function pulse() { word.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 620, easing: 'ease-out' }); }
     function listened() {
       state.listens = (state.listens || 0) + 1; saveState();
-      if (state.listens === 3) { toast('برافو يا حمزة! ⭐'); addStar('listen'); confetti(50); AUDIO.say('bravo', 'برافو يا حمزة'); }
+      if (state.listens === 3) { toast('برافو يا حمزة!'); addStar('listen'); confetti(50); AUDIO.say('bravo', 'برافو يا حمزة'); }
       else if (state.listens > 3 && !state.acts.listen) addStar('listen');
-      $('#cnt', host).textContent = 'سمعت ' + state.listens + ' مرات ⭐';
+      $('#cnt', host).innerHTML = 'سمعت ' + state.listens + ' مرات ' + I('star');
     }
     $('#playName', host).addEventListener('click', function () { pulse(); AUDIO.say('name', 'حمزة'); listened(); });
     $('#slow', host).addEventListener('click', function () { pulse(); AUDIO.say('name', 'حمزة', { rate: 0.6 }); listened(); });
@@ -366,7 +366,7 @@
       AUDIO.sfx('win');
       state.letters[L.id] = (state.letters[L.id] || 0) + 1; saveState();
       addStar('trace');
-      toast('برافو يا حمزة! ⭐');
+      toast('برافو يا حمزة!');
       AUDIO.say('bravo', 'برافو يا حمزة!');
       if (mode === 'word') {
         if (step < 3) {
@@ -392,7 +392,7 @@
       } else {
         later(function () {
           li = (li + 1) % HAMZA.letters.length;
-          toast('الحرف اللي بعده ⭐', 1600);
+          toast('الحرف اللي بعده', 1600);
           draw();
         }, 2200);
       }
@@ -550,7 +550,7 @@
         var url = cv.toDataURL('image/jpeg', 0.7);
         state.gallery.unshift(url); if (state.gallery.length > 8) state.gallery.pop();
         saveState(); renderGallery(); addStar('write'); confetti(60);
-        toast('برافو! حفظنا رسمتك ⭐'); AUDIO.say('excellent', 'ممتاز!');
+        toast('برافو! حفظنا رسمتك'); AUDIO.say('excellent', 'ممتاز!');
       } catch (e) { toast('مش قادر أحفظ'); }
     });
     function renderGallery() {
@@ -571,7 +571,7 @@
       '<div class="hint">' + M + '</div></div>' +
       '<div class="stack" style="margin-top:14px">' +
       '<div class="row"><button class="big-btn alt" id="hear">' + I('sound') + ' اسمع</button>' +
-      '<button class="big-btn alt" id="slowSay">🐢 ببطء</button></div>' +
+      '<button class="big-btn alt" id="slowSay">' + I('slow') + ' ببطء</button></div>' +
       '<button class="big-btn pink" id="mic">' + I('mic') + ' اضغط واتكلم</button>' +
       '<div id="playerWrap"></div>' +
       '</div><div class="small" id="status">اضغط الزرار واتكلم بصوت واضح</div></div>';
@@ -592,7 +592,7 @@
           $('#playerWrap', host).innerHTML = '<audio id="myVoice" controls style="width:100%;margin-top:12px" src="' + url + '"></audio>' +
             '<div class="small">دي كلمتك — اسمعها كويس</div>';
           var a = $('#myVoice', host);
-          a.addEventListener('play', function () { if (!state.acts.say) { addStar('say'); confetti(50); toast('سمعنا صوتك! ⭐'); } });
+          a.addEventListener('play', function () { if (!state.acts.say) { addStar('say'); confetti(50); toast('سمعنا صوتك!'); } });
           setStatus('برافو! دلوقتي اسمع نفسك');
           AUDIO.say('excellent', 'ممتاز!');
         };
@@ -691,7 +691,7 @@
       if (ink && tall && order && rightFirst) certificate();
       else {
         AUDIO.sfx('wrong');
-        toast('جرب تاني، إنت قريب! ✏️', 2600);
+        toast('جرب تاني، إنت قريب!', 2600);
         AUDIO.say('tryAgain', 'كمان مرة، إنت تقدر');
         var btn = $('#check', host);
         if (!ink) btn.innerHTML = I('pencil') + ' لسه فيه خانة فاضية';
@@ -707,9 +707,9 @@
       host.innerHTML = '<div class="screen"><h1 class="title">مبروك يا حمزة!</h1>' +
         '<div class="cert"><div style="color:#f0a500">' + I('trophy') + '</div><h2>شهادة بطل</h2>' +
         '<div class="big">حمزة</div>' +
-        '<div style="font-size:20px;font-weight:800">بيعرف يكتب اسمه ✍️</div>' +
+        '<div style="font-size:20px;font-weight:800">بيعرف يكتب اسمه ' + I('pencil') + '</div>' +
         (url ? '<img src="' + url + '" style="width:100%;border-radius:18px;margin:12px 0;border:2px solid #ffe6c7">' : '') +
-        '<div class="meta">' + today + ' · ⭐ ' + state.stars + ' نجمة</div></div>' +
+        '<div class="meta">' + today + ' · ' + I('star') + ' ' + state.stars + ' نجمة</div></div>' +
         '<div class="stack" style="margin-top:16px">' +
         '<button class="big-btn" id="saveCert">' + I('save') + ' احفظ الشهادة</button>' +
         '<button class="big-btn alt" id="again">' + I('pencil') + ' اكتب تاني</button>' +
@@ -734,11 +734,11 @@
         var a = document.createElement('a');
         a.href = canvas.toDataURL('image/png'); a.download = 'hamza-certificate.png';
         document.body.appendChild(a); a.click(); a.remove();
-        toast('الشهادة اتحفظت 🎉');
+        toast('الشهادة اتحفظت');
       }
       function footer() {
         x.font = '600 38px Baloo, Tahoma, sans-serif'; x.fillStyle = '#7d7499';
-        x.fillText(dateStr + '  ·  ⭐ ' + state.stars, 500, 1300);
+        x.fillText(dateStr + '  ·  ' + state.stars + ' نجمة', 500, 1300);
       }
       if (drawingURL) {
         var img = new Image();
@@ -771,11 +771,11 @@
       '<li>ابدأ بإيدك على إيده (مساعدة كاملة)، وبعدين سيبها شوية بشوية.</li>' +
       '<li>لو تعب أو فقد التركيز: وقّفوا وارجعوا بعدين. الجلسة القصيرة أحسن.</li></ul></div>' +
       '<div class="note" style="margin-top:14px"><h3>تقدّم حمزة</h3>' +
-      '<div><span class="pill">⭐ ' + state.stars + ' نجمة</span>' +
+      '<div><span class="pill">' + I('star') + ' ' + state.stars + ' نجمة</span>' +
       '<span class="pill">حروف اتقنها: ' + lettersDone + '/4</span>' +
       '<span class="pill">أنشطة: ' + done.length + '/7</span></div>' +
       '<div style="margin-top:10px;font-size:16px;color:#7d7499">الحروف: ' + HAMZA.order.map(function (id) {
-        return byId(id).char + (state.letters[id] ? ' ✓' : ' —');
+        return byId(id).char + (state.letters[id] ? ' ' + I('check') : ' —');
       }).join(' · ') + '</div></div>' +
       '<div class="note" style="margin-top:14px"><h3>الصوت</h3>' +
       '<div style="font-size:16px">التطبيق فيه تسجيلات عربية جاهزة جواه — بيشغّلها الأول، ولو ملف مش موجود بيستخدم صوت الجهاز.</div>' +
