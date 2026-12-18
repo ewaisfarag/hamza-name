@@ -19,6 +19,7 @@ window.ICONS = {
   back: '<path d="M14 5.5 7.5 12l6.5 6.5"/>',
   search: '<circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8 20.5 20.5"/>',
   check: '<path d="M4.5 12.5 9.5 17.5 19.5 6.5"/>',
+  slow: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/>',
   micstop: '<rect x="7" y="7" width="10" height="10" rx="2.5"/>'
 };
 window.svgIcon = function (name, cls) {
