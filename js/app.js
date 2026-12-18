@@ -37,6 +37,14 @@
     tmp.style.position = 'fixed'; tmp.style.left = '-9999px'; tmp.style.opacity = '0';
     document.body.appendChild(tmp);
     var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+    if (L.outline) {
+      var op = document.createElementNS(ns, 'path');
+      op.setAttribute('d', L.outline); tmp.appendChild(op);
+      try {
+        var ob = op.getBBox();
+        if (ob && ob.width) { minX = ob.x; minY = ob.y; maxX = ob.x + ob.width; maxY = ob.y + ob.height; }
+      } catch (e) {}
+    }
     L.strokes.forEach(function (d) {
       var pth = document.createElementNS(ns, 'path');
       pth.setAttribute('d', d); tmp.appendChild(pth);
@@ -63,9 +71,11 @@
     var bb = letterBBox(L);
     var color = opts.color || 'currentColor';
     var sw = opts.sw || 11;
-    var paths = L.strokes.map(function (d) {
-      return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round"/>';
-    }).join('');
+    var paths = L.outline
+      ? '<path d="' + L.outline + '" fill="' + color + '" fill-rule="nonzero"/>'
+      : L.strokes.map(function (d) {
+          return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round"/>';
+        }).join('');
     var dots = (L.dots || []).map(function (d) {
       return '<circle cx="' + d.x + '" cy="' + d.y + '" r="' + (d.r || 6) + '" fill="' + color + '"/>';
     }).join('');
@@ -334,6 +344,7 @@
 
       board = new TraceBoard($('#boardHost', host), {
         strokes: L.strokes.map(function (d) { return { d: d, letterId: L.id }; }),
+        outline: L.outline,
         dots: L.dots, color: L.color,
         onStroke: function (i) {
           var el = $('#stepHint', host);
