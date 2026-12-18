@@ -1,4 +1,4 @@
-const CACHE = 'hamza-v2';
+const CACHE = 'hamza-v3';
 const ASSETS = ['./','./index.html','./styles.css','./js/icons.js','./js/letters.js','./js/audio.js','./js/trace.js','./js/app.js',
   './manifest.webmanifest','./assets/fonts/BalooBhaijaan2-arabic.woff2','./icons/icon-192.png','./icons/icon-512.png'];
 self.addEventListener('install', e => {
