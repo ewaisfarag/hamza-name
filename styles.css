@@ -97,8 +97,10 @@ p.sub{text-align:center;color:var(--muted);font-size:18px;margin:0 0 16px}
 .trace-wrap{background:#fff;border-radius:34px;box-shadow:var(--shadow);padding:8px;position:relative;overflow:hidden}
 .trace-svg{width:100%;height:auto;display:block;touch-action:none;border-radius:28px;background:
   repeating-linear-gradient(0deg,#fff,#fff 24px,#f6f2ec 24px,#f6f2ec 25px)}
-.trace-svg .dot{fill:#d9d2c8}
-.trace-svg .ghost{stroke:rgba(0,0,0,.055);fill:none;stroke-linecap:round;stroke-linejoin:round}
+.trace-svg .dot{fill:#8fa3bf}
+.trace-svg .dot.first{fill:#2f9e44}
+.trace-svg .ghost{stroke:rgba(0,0,0,.05);fill:none;stroke-linecap:round;stroke-linejoin:round}
+.trace-svg .lshape{fill:#cddcef;stroke:#b3c7e2;stroke-width:1.1;paint-order:stroke fill}
 .trace-svg .ink{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .trace-svg .startdot{fill:#2f9e44;stroke:#fff;stroke-width:2.5}
 .trace-svg .startring{fill:none;stroke:#2f9e44;stroke-width:2;opacity:.8;transform-box:fill-box;transform-origin:center;animation:pulse 1.4s ease-out infinite}
@@ -191,3 +193,4 @@ button.model{background:none;border:0;font-family:inherit;padding:0;cursor:point
 
 .lfig{display:inline-block;vertical-align:middle;overflow:visible}
 .chip .lfig,.tile .lfig,.slot .lfig{pointer-events:none}
+.idot{fill:#cddcef;stroke:#b3c7e2;stroke-width:1.1}
