@@ -1,10 +1,13 @@
 /* محرك تتبّع الحروف على النقط — بيقيس المسار الصح من اليمين للشمال */
 window.TraceBoard = class TraceBoard {
+  static get _clipN() { return this.__clipN || (this.__clipN = 0); }
+  static set _clipN(v) { this.__clipN = v; }
   constructor(host, cfg) {
     this.host = host; this.cfg = cfg || {};
     this.box = this.cfg.box || (window.HAMZA && HAMZA.box) || { w: 130, h: 140 };
     this.ns = 'http://www.w3.org/2000/svg';
     this.color = this.cfg.color || '#ff8a3d';
+    this.pen = this.cfg.pen || 5.2;
     this.tol = this.cfg.tol || 20;
     this.svg = document.createElementNS(this.ns, 'svg');
     this.svg.setAttribute('viewBox', '0 0 ' + this.box.w + ' ' + this.box.h);
@@ -19,6 +22,15 @@ window.TraceBoard = class TraceBoard {
       this.shape.setAttribute('d', this.cfg.outline);
       this.shape.setAttribute('class', 'lshape');
       this.gGhost.appendChild(this.shape);
+      // الحبر مقصوص على شكل الحرف نفسه: مستحيل يطلع بكسل بره الحبر
+      const cp = document.createElementNS(this.ns, 'clipPath');
+      this.clipId = 'inkclip-' + (++TraceBoard._clipN);
+      cp.setAttribute('id', this.clipId);
+      cp.setAttribute('clipPathUnits', 'userSpaceOnUse');
+      const cpp = document.createElementNS(this.ns, 'path');
+      cpp.setAttribute('d', this.cfg.outline);
+      cp.appendChild(cpp);
+      this.svg.appendChild(cp);
     }
     this.strokes = (this.cfg.strokes || []).map(s => this._prep(s));
     this.dots = (this.cfg.dots || []).slice();
@@ -95,6 +107,12 @@ window.TraceBoard = class TraceBoard {
         }
         if (!this._inside(x, y)) continue;
         if (arr.length && Math.hypot(x - arr[arr.length - 1].x, y - arr[arr.length - 1].y) < 1.7) continue;
+        // مسار بيرجع على نفسه (خطاف الحاء / قفل اللوب) مايحطش نقط مكررة
+        let dup = false;
+        for (let k2 = 0; k2 < arr.length; k2++) {
+          if (Math.hypot(x - arr[k2].x, y - arr[k2].y) < 2.0) { dup = true; break; }
+        }
+        if (dup) continue;
         arr.push({ x: x, y: y });
         prev = { x: x, y: y };
       }
@@ -135,13 +153,16 @@ window.TraceBoard = class TraceBoard {
     this.inks = this.strokes.map(st => {
       const p = document.createElementNS(this.ns, 'path');
       p.setAttribute('d', st.d); p.setAttribute('class', 'ink');
-      p.setAttribute('stroke', this.color); p.setAttribute('stroke-width', 12.5);
+      p.setAttribute('stroke', this.color); p.setAttribute('stroke-width', this.pen);
+      p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+      // القص على شكل الحرف للخط بس — نقط الحرف (زي نقطتي التاء المربوطة) بره القص
+      if (this.clipId) p.setAttribute('clip-path', 'url(#' + this.clipId + ')');
       p.style.strokeDasharray = st.len; p.style.strokeDashoffset = st.len;
       this.gInk.appendChild(p);
       return p;
     });
     this.tip = document.createElementNS(this.ns, 'circle');
-    this.tip.setAttribute('class', 'tipdot'); this.tip.setAttribute('r', 4.2);
+    this.tip.setAttribute('class', 'tipdot'); this.tip.setAttribute('r', 3.2);
     this.gMark.appendChild(this.tip);
     this.startRing = document.createElementNS(this.ns, 'circle');
     this.startRing.setAttribute('class', 'startring'); this.startRing.setAttribute('r', 7);
@@ -163,8 +184,11 @@ window.TraceBoard = class TraceBoard {
     this.inks.forEach((p, i) => {
       var sLen = this.strokes[i].len;
       var sN = this.strokes[i].pts.length - 1;
-      p.style.strokeDashoffset = i < this.current ? 0
+      var off = i < this.current ? 0
         : (i === this.current ? sLen * (1 - this.progress / sN) : sLen);
+      p.style.strokeDashoffset = off;
+      // قبل ما القلم يتحرك مفيش حبر خالص (مايظهرش طرف مدوّر مكان البداية)
+      p.style.display = (i < this.current || (i === this.current && this.progress > 0)) ? '' : 'none';
     });
     const pt = (this.progress <= 1 && this.firstDots && this.firstDots[this.current]) ? this.firstDots[this.current] : st.pts[Math.min(this.progress, st.pts.length - 1)];
     this.tip.setAttribute('cx', pt.x); this.tip.setAttribute('cy', pt.y);
@@ -289,24 +313,33 @@ window.TraceBoard = class TraceBoard {
   demo(done) {
     if (this.demoing) return;
     this.reset(); this.demoing = true;
-    const total = this.strokes.map(s => s.pts.length);
-    let si = 0, i = 0;
+    // مسار واحد متصل: القلم يمشي على الحرف كله من أوله لآخره في وقت واحد (~6 ثواني)
+    const DUR = 6000;
+    const counts = this.strokes.map(s2 => s2.pts.length);
+    const total = counts.reduce((a, b) => a + b, 0);
+    const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    const now = () => ((window.performance && performance.now) ? performance.now() : Date.now());
     const tick = () => {
       if (!this.demoing) return;
-      const st = this.strokes[si];
-      i += 2;
-      if (i >= st.pts.length) {
-        if (si < this.strokes.length - 1) { si++; i = 0; this.current = si; this.progress = 0; }
-        else {
+      const t = Math.min(1, (now() - t0) / DUR);
+      let idx = Math.round(t * (total - 1));
+      let si = 0;
+      while (si < counts.length - 1 && idx >= counts[si]) { idx -= counts[si]; si++; }
+      this.current = si;
+      this.progress = Math.min(idx, counts[si] - 1);
+      this._update();
+      if (t >= 1) {
+        // نخلّي الحرف كامل ظاهر شوية (٠٫٩ ثانية) قبل ما يتمسح، عشان الطفل يشوفه كامل
+        this.current = counts.length - 1;
+        this.progress = counts[counts.length - 1] - 1;
+        this._update();
+        setTimeout(() => {
           this.demoing = false;
           this.reset();
           if (done) done();
-          return;
-        }
+        }, 900);
+        return;
       }
-      this.current = si;
-      this.progress = i;
-      this._update();
       setTimeout(tick, 16);
     };
     tick();
