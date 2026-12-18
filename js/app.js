@@ -778,7 +778,8 @@
         return byId(id).char + (state.letters[id] ? ' ✓' : ' —');
       }).join(' · ') + '</div></div>' +
       '<div class="note" style="margin-top:14px"><h3>الصوت</h3>' +
-      '<div style="font-size:16px">' + (AUDIO.hasArabicVoice() ? 'صوت عربي متاح على الجهاز ✅' : 'مفيش صوت عربي على الجهاز — التطبيق بيستخدم نغمات. تقدر تنزّل صوت عربي من إعدادات الجهاز (Google TTS).') + '</div></div>' +
+      '<div style="font-size:16px">التطبيق فيه تسجيلات عربية جاهزة جواه — بيشغّلها الأول، ولو ملف مش موجود بيستخدم صوت الجهاز.</div>' +
+      '<div style="font-size:16px;margin-top:8px">التسجيل في «قول اسمك» بيتسجل على الجهاز نفسه بس، ومش بيتبعت لأي مكان ولا لأي حد.</div></div>' +
       '<div class="stack" style="margin-top:16px">' +
       '<button class="big-btn ghost" id="reset">' + I('eraser') + ' امسح التقدم وأبدأ من الأول</button>' +
       '<button class="big-btn alt" id="home">' + I('home') + ' رجوع</button></div></div>';
