@@ -1,0 +1,251 @@
+/* محرك تتبّع الحروف على النقط — بيقيس المسار الصح من اليمين للشمال */
+window.TraceBoard = class TraceBoard {
+  constructor(host, cfg) {
+    this.host = host; this.cfg = cfg || {};
+    this.box = this.cfg.box || (window.HAMZA && HAMZA.box) || { w: 130, h: 140 };
+    this.ns = 'http://www.w3.org/2000/svg';
+    this.color = this.cfg.color || '#ff8a3d';
+    this.tol = this.cfg.tol || 20;
+    this.svg = document.createElementNS(this.ns, 'svg');
+    this.svg.setAttribute('viewBox', '0 0 ' + this.box.w + ' ' + this.box.h);
+    this.svg.setAttribute('class', 'trace-svg');
+    this.svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    host.innerHTML = ''; host.appendChild(this.svg);
+    const g = (cls) => { const e = document.createElementNS(this.ns, 'g'); if (cls) e.setAttribute('class', cls); this.svg.appendChild(e); return e; };
+    this.gGhost = g(); this.gDots = g(); this.gInk = g(); this.gMark = g();
+    this.strokes = (this.cfg.strokes || []).map(s => this._prep(s));
+    this.dots = (this.cfg.dots || []).slice();
+    this._fitBox();
+    this.current = 0; this.progress = 0; this.dotI = 0;
+    this.phase = this.strokes.length ? 'trace' : 'dots';
+    this.active = false; this.demoing = false; this.finished = false;
+    this._drawGhost(); this._drawDots(); this._drawInk(); this._update(); this._bind();
+  }
+  _fitBox() {
+    var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+    this.strokes.forEach(function (st) {
+      st.pts.forEach(function (p) {
+        if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+      });
+    });
+    this.dots.forEach(function (d) {
+      var r = (d.r || 6) + 4;
+      if (d.x - r < minX) minX = d.x - r; if (d.x + r > maxX) maxX = d.x + r;
+      if (d.y - r < minY) minY = d.y - r; if (d.y + r > maxY) maxY = d.y + r;
+    });
+    if (!isFinite(minX)) return;
+    var pad = 14;
+    this.box = { x: minX - pad, y: minY - pad, w: (maxX - minX) + pad * 2, h: (maxY - minY) + pad * 2 };
+    this.svg.setAttribute('viewBox', this.box.x + ' ' + this.box.y + ' ' + this.box.w + ' ' + this.box.h);
+  }
+  _prep(s) {
+    const p = document.createElementNS(this.ns, 'path');
+    p.setAttribute('d', s.d); p.setAttribute('fill', 'none');
+    this.gGhost.appendChild(p);
+    let L = 0; try { L = p.getTotalLength(); } catch (e) { L = 1; }
+    const n = Math.max(30, Math.round(L / 1.1));
+    const pts = [];
+    for (let i = 0; i <= n; i++) { const q = p.getPointAtLength(L * i / n); pts.push({ x: q.x, y: q.y }); }
+    return { d: s.d, len: L, pts: pts, letterId: s.letterId, ghost: p };
+  }
+  _drawGhost() {
+    this.strokes.forEach(st => {
+      st.ghost.setAttribute('class', 'ghost');
+      st.ghost.setAttribute('stroke-width', 16);
+    });
+  }
+  _drawDots() {
+    this.gDots.innerHTML = '';
+    this.strokes.forEach(st => {
+      const step = 3.0, L = st.len, n = Math.max(2, Math.round(L / step));
+      for (let i = 0; i <= n; i++) {
+        const q = st.pts[Math.round(i / n * (st.pts.length - 1))];
+        const c = document.createElementNS(this.ns, 'circle');
+        c.setAttribute('cx', q.x); c.setAttribute('cy', q.y); c.setAttribute('r', 2.0);
+        c.setAttribute('class', 'dot'); this.gDots.appendChild(c);
+      }
+    });
+  }
+  _drawInk() {
+    this.inks = this.strokes.map(st => {
+      const p = document.createElementNS(this.ns, 'path');
+      p.setAttribute('d', st.d); p.setAttribute('class', 'ink');
+      p.setAttribute('stroke', this.color); p.setAttribute('stroke-width', 12.5);
+      p.style.strokeDasharray = st.len; p.style.strokeDashoffset = st.len;
+      this.gInk.appendChild(p);
+      return p;
+    });
+    this.tip = document.createElementNS(this.ns, 'circle');
+    this.tip.setAttribute('class', 'tipdot'); this.tip.setAttribute('r', 4.2);
+    this.gMark.appendChild(this.tip);
+    this.startRing = document.createElementNS(this.ns, 'circle');
+    this.startRing.setAttribute('class', 'startring'); this.startRing.setAttribute('r', 7);
+    this.gMark.appendChild(this.startRing);
+    this.startDot = document.createElementNS(this.ns, 'circle');
+    this.startDot.setAttribute('class', 'startdot'); this.startDot.setAttribute('r', 4.6);
+    this.gMark.appendChild(this.startDot);
+  }
+  _cur() { return this.strokes[this.current]; }
+  _update() {
+    if (this.phase === 'dots' || this.phase === 'done') {
+      this.inks.forEach(p => p.style.strokeDashoffset = 0);
+      this.tip.style.display = 'none'; this.startDot.style.display = 'none'; this.startRing.style.display = 'none';
+      this._showDots();
+      return;
+    }
+    const st = this._cur();
+    if (!st) return;
+    this.inks.forEach((p, i) => {
+      var sLen = this.strokes[i].len;
+      var sN = this.strokes[i].pts.length - 1;
+      p.style.strokeDashoffset = i < this.current ? 0
+        : (i === this.current ? sLen * (1 - this.progress / sN) : sLen);
+    });
+    const pt = st.pts[Math.min(this.progress, st.pts.length - 1)];
+    this.tip.setAttribute('cx', pt.x); this.tip.setAttribute('cy', pt.y);
+    this.tip.style.display = '';
+    const s0 = st.pts[0];
+    this.startDot.setAttribute('cx', s0.x); this.startDot.setAttribute('cy', s0.y);
+    this.startRing.setAttribute('cx', s0.x); this.startRing.setAttribute('cy', s0.y);
+    this.startDot.style.display = this.progress > 2 ? 'none' : '';
+    this.startRing.style.display = this.progress > 2 ? 'none' : '';
+    if (this.cfg.onProgress) this.cfg.onProgress(this.progress / (st.pts.length - 1), this.current);
+  }
+  _showDots() {
+    if (this._dotsDrawn) return;
+    this._dotsDrawn = true;
+    this.pdots = this.dots.map((d, i) => {
+      const c = document.createElementNS(this.ns, 'circle');
+      c.setAttribute('cx', d.x); c.setAttribute('cy', d.y); c.setAttribute('r', (d.r || 6) + 1.5);
+      c.setAttribute('class', 'pdot' + (i < this.dotI ? ' on' : ''));
+      this.gMark.appendChild(c);
+      return c;
+    });
+    if (!this.dots.length) this._finish();
+  }
+  _toSvg(ev) {
+    const r = this.svg.getBoundingClientRect();
+    const vb = this.box;
+    const scale = Math.min(r.width / vb.w, r.height / vb.h);
+    const offX = (r.width - vb.w * scale) / 2, offY = (r.height - vb.h * scale) / 2;
+    return { x: vb.x + (ev.clientX - r.left - offX) / scale, y: vb.y + (ev.clientY - r.top - offY) / scale };
+  }
+  _bind() {
+    const down = (e) => {
+      if (this.demoing || this.finished) return;
+      e.preventDefault();
+      const p = this._toSvg(e);
+      if (this.phase === 'dots') { this._tapDot(p); return; }
+      const st = this._cur(); if (!st) return;
+      const s0 = st.pts[0];
+      if (Math.hypot(s0.x - p.x, s0.y - p.y) <= this.tol * 1.9) {
+        this.active = true;
+        if (window.AUDIO) AUDIO.sfx('tap');
+      } else if (this.progress > 2) {
+        this.active = true; // resume from wherever the finger is near the current tip
+      } else {
+        this._hintStart();
+      }
+      this._move(e);
+    };
+    const move = (e) => { if (this.active) { e.preventDefault(); this._move(e); } };
+    const up = () => { this.active = false; };
+    this.svg.addEventListener('pointerdown', down, { passive: false });
+    this.svg.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+  _hintStart() {
+    this.startRing.style.display = '';
+    this.startRing.style.animation = 'none';
+    void this.startRing.getBoundingClientRect();
+    this.startRing.style.animation = 'pulse 1.4s ease-out infinite';
+    if (this.cfg.onHint) this.cfg.onHint();
+    if (window.AUDIO) AUDIO.sfx('click');
+  }
+  _move(e) {
+    if (this.phase !== 'trace') return;
+    const p = this._toSvg(e);
+    const st = this._cur(); if (!st) return;
+    const from = this.progress;
+    const to = Math.min(st.pts.length - 1, this.progress + Math.ceil(st.pts.length * 0.22));
+    let best = -1, bd = 1e9;
+    for (let i = from; i <= to; i++) {
+      const d = Math.hypot(st.pts[i].x - p.x, st.pts[i].y - p.y);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (bd <= this.tol && best > this.progress) {
+      const stepped = best - this.progress;
+      this.progress = best;
+      this._update();
+      if (stepped > 3 && window.AUDIO) AUDIO.sfx('tick');
+      if (this.progress >= st.pts.length - 2) this._strokeDone();
+    }
+  }
+  _strokeDone() {
+    if (window.AUDIO) AUDIO.sfx('pop');
+    this.progress = this._cur().pts.length - 1;
+    this._update();
+    if (this.current < this.strokes.length - 1) {
+      this.current++; this.progress = 0;
+      if (window.AUDIO) AUDIO.sfx('tap');
+      this._update();
+      if (this.cfg.onStroke) this.cfg.onStroke(this.current);
+    } else {
+      if (this.dots.length) { this.phase = 'dots'; this._update(); if (this.cfg.onDots) this.cfg.onDots(); }
+      else this._finish();
+    }
+  }
+  _tapDot(p) {
+    if (this.dotI >= this.dots.length) return;
+    const d = this.dots[this.dotI];
+    if (Math.hypot(d.x - p.x, d.y - p.y) <= (d.r || 6) + 12) {
+      this.pdots[this.dotI].classList.add('on');
+      this.dotI++;
+      if (window.AUDIO) AUDIO.sfx('star');
+      if (this.dotI >= this.dots.length) this._finish();
+    } else {
+      if (window.AUDIO) AUDIO.sfx('click');
+      if (this.cfg.onHint) this.cfg.onHint();
+    }
+  }
+  _finish() {
+    if (this.finished) return;
+    this.finished = true; this.phase = 'done';
+    if (this.cfg.onDone) this.cfg.onDone();
+  }
+  reset() {
+    this.current = 0; this.progress = 0; this.dotI = 0; this.finished = false; this.demoing = false;
+    this.phase = this.strokes.length ? 'trace' : 'dots';
+    this._dotsDrawn = false;
+    if (this.pdots) { this.pdots.forEach(c => c.remove()); this.pdots = null; }
+    this._update();
+  }
+  demo(done) {
+    if (this.demoing) return;
+    this.reset(); this.demoing = true;
+    const total = this.strokes.map(s => s.pts.length);
+    let si = 0, i = 0;
+    const tick = () => {
+      if (!this.demoing) return;
+      const st = this.strokes[si];
+      i += 2;
+      if (i >= st.pts.length) {
+        if (si < this.strokes.length - 1) { si++; i = 0; this.current = si; this.progress = 0; }
+        else {
+          this.demoing = false;
+          this.reset();
+          if (done) done();
+          return;
+        }
+      }
+      this.current = si;
+      this.progress = i;
+      this._update();
+      setTimeout(tick, 16);
+    };
+    tick();
+  }
+  stopDemo() { this.demoing = false; }
+};
