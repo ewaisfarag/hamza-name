@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>حمزة — بيكتب اسمه</title>
+<meta name="description" content="تطبيق لتعليم حمزة كتابة اسمه: تتبع النقط، التعرف على الحروف، والكتابة خطوة بخطوة.">
+<meta name="theme-color" content="#ff8a3d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="حمزة">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <button class="icon-btn" id="btnHome" aria-label="الرئيسية">🏠</button>
+    <button class="icon-btn" id="btnSound" aria-label="الصوت">🔊</button>
+    <div class="stars"><span class="s">⭐</span><b id="starCount">0</b></div>
+  </header>
+  <main id="view"></main>
+</div>
+<canvas id="confetti"></canvas>
+<div id="toast"></div>
+<script src="js/icons.js"></script>
+<script src="js/letters.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/trace.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
