@@ -13,6 +13,13 @@ window.TraceBoard = class TraceBoard {
     host.innerHTML = ''; host.appendChild(this.svg);
     const g = (cls) => { const e = document.createElementNS(this.ns, 'g'); if (cls) e.setAttribute('class', cls); this.svg.appendChild(e); return e; };
     this.gGhost = g(); this.gDots = g(); this.gInk = g(); this.gMark = g();
+    this.shape = null;
+    if (this.cfg.outline) {
+      this.shape = document.createElementNS(this.ns, 'path');
+      this.shape.setAttribute('d', this.cfg.outline);
+      this.shape.setAttribute('class', 'lshape');
+      this.gGhost.appendChild(this.shape);
+    }
     this.strokes = (this.cfg.strokes || []).map(s => this._prep(s));
     this.dots = (this.cfg.dots || []).slice();
     this._fitBox();
@@ -23,6 +30,12 @@ window.TraceBoard = class TraceBoard {
   }
   _fitBox() {
     var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+    if (this.shape) {
+      try {
+        var b = this.shape.getBBox();
+        if (b && b.width) { minX = b.x; minY = b.y; maxX = b.x + b.width; maxY = b.y + b.height; }
+      } catch (e) {}
+    }
     this.strokes.forEach(function (st) {
       st.pts.forEach(function (p) {
         if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
@@ -50,24 +63,64 @@ window.TraceBoard = class TraceBoard {
     return { d: s.d, len: L, pts: pts, letterId: s.letterId, ghost: p };
   }
   _drawGhost() {
-    this.strokes.forEach(st => {
-      st.ghost.setAttribute('class', 'ghost');
-      st.ghost.setAttribute('stroke-width', 16);
-    });
+    // الهالة القديمة اتشالت: بنخفي مسار القلم الفاتح ونسيب شكل الحرف بس
+    this.strokes.forEach(st => { st.ghost.style.display = 'none'; });
+  }
+  _inside(x, y) {
+    if (!this.shape || !this.shape.isPointInFill) return true;
+    try { return this.shape.isPointInFill(new DOMPoint(x, y)); } catch (e) { return true; }
   }
   _drawDots() {
     this.gDots.innerHTML = '';
-    this.strokes.forEach(st => {
-      const step = 3.0, L = st.len, n = Math.max(2, Math.round(L / step));
+    this.firstDots = [];
+    const step = 3.4, DOTR = 2.0;
+    this.strokes.forEach((st, si) => {
+      const L = st.len, n = Math.max(2, Math.round(L / step));
+      let prev = null;
+      const arr = [];
       for (let i = 0; i <= n; i++) {
-        const q = st.pts[Math.round(i / n * (st.pts.length - 1))];
+        let q = null;
+        try { q = st.ghost.getPointAtLength(L * i / n); } catch (e) { q = null; }
+        if (!q) q = st.pts[Math.round(i / n * (st.pts.length - 1))];
+        let x = q.x, y = q.y;
+        if (!this._inside(x, y) && prev) {
+          let lo = 0, hi = 1;
+          for (let k = 0; k < 14; k++) {
+            const m = (lo + hi) / 2;
+            const cx = prev.x + (x - prev.x) * m, cy = prev.y + (y - prev.y) * m;
+            if (this._inside(cx, cy)) lo = m; else hi = m;
+          }
+          const m = lo * 0.85;
+          x = prev.x + (x - prev.x) * m; y = prev.y + (y - prev.y) * m;
+        }
+        if (!this._inside(x, y)) continue;
+        if (arr.length && Math.hypot(x - arr[arr.length - 1].x, y - arr[arr.length - 1].y) < 1.7) continue;
+        arr.push({ x: x, y: y });
+        prev = { x: x, y: y };
+      }
+      if (arr.length > 8 && this.strokes.length === 1) {
+        let best = 0, my = 1e9;
+        arr.forEach((q, i2) => { if (q.y < my - 0.01) { my = q.y; best = i2; } });
+        if (best > 0) arr.push(...arr.splice(0, best));
+      }
+      const startIdx = this.gDots.children.length;
+      arr.forEach(q => {
         const c = document.createElementNS(this.ns, 'circle');
-        c.setAttribute('cx', q.x); c.setAttribute('cy', q.y); c.setAttribute('r', 2.0);
+        c.setAttribute('cx', q.x); c.setAttribute('cy', q.y); c.setAttribute('r', DOTR);
         c.setAttribute('class', 'dot'); this.gDots.appendChild(c);
+      });
+      if (arr.length) {
+        this.firstDots[si] = arr[0];
+        this.gDots.children[startIdx].setAttribute('class', 'dot first');
       }
     });
   }
   _drawInk() {
+    (this.cfg.dots || []).forEach(d => {
+      const c = document.createElementNS(this.ns, 'circle');
+      c.setAttribute('cx', d.x); c.setAttribute('cy', d.y); c.setAttribute('r', Math.min(d.r || 3.6, 4));
+      c.setAttribute('class', 'idot'); this.gInk.appendChild(c);
+    });
     this.inks = this.strokes.map(st => {
       const p = document.createElementNS(this.ns, 'path');
       p.setAttribute('d', st.d); p.setAttribute('class', 'ink');
@@ -102,14 +155,14 @@ window.TraceBoard = class TraceBoard {
       p.style.strokeDashoffset = i < this.current ? 0
         : (i === this.current ? sLen * (1 - this.progress / sN) : sLen);
     });
-    const pt = st.pts[Math.min(this.progress, st.pts.length - 1)];
+    const pt = (this.progress <= 1 && this.firstDots && this.firstDots[this.current]) ? this.firstDots[this.current] : st.pts[Math.min(this.progress, st.pts.length - 1)];
     this.tip.setAttribute('cx', pt.x); this.tip.setAttribute('cy', pt.y);
-    this.tip.style.display = '';
-    const s0 = st.pts[0];
+    this.tip.style.display = this.progress > 0 ? '' : 'none';
+    const s0 = (this.firstDots && this.firstDots[this.current]) || st.pts[0];
     this.startDot.setAttribute('cx', s0.x); this.startDot.setAttribute('cy', s0.y);
     this.startRing.setAttribute('cx', s0.x); this.startRing.setAttribute('cy', s0.y);
-    this.startDot.style.display = this.progress > 2 ? 'none' : '';
-    this.startRing.style.display = this.progress > 2 ? 'none' : '';
+    this.startDot.style.display = 'none';
+    this.startRing.style.display = 'none';
     if (this.cfg.onProgress) this.cfg.onProgress(this.progress / (st.pts.length - 1), this.current);
   }
   _showDots() {
@@ -138,7 +191,7 @@ window.TraceBoard = class TraceBoard {
       const p = this._toSvg(e);
       if (this.phase === 'dots') { this._tapDot(p); return; }
       const st = this._cur(); if (!st) return;
-      const s0 = st.pts[0];
+      const s0 = (this.firstDots && this.firstDots[this.current]) || st.pts[0];
       if (Math.hypot(s0.x - p.x, s0.y - p.y) <= this.tol * 1.9) {
         this.active = true;
         if (window.AUDIO) AUDIO.sfx('tap');
