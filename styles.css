@@ -194,3 +194,34 @@ button.model{background:none;border:0;font-family:inherit;padding:0;cursor:point
 .lfig{display:inline-block;vertical-align:middle;overflow:visible}
 .chip .lfig,.tile .lfig,.slot .lfig{pointer-events:none}
 .idot{fill:#cddcef;stroke:#b3c7e2;stroke-width:1.1}
+
+/* شريط التقدم بين حروف الاسم */
+.prog{display:flex;gap:9px;justify-content:center;align-items:center;margin:4px 0 6px}
+.prog .p{width:42px;height:42px;border-radius:15px;background:#fff;box-shadow:var(--shadow);
+  display:flex;align-items:center;justify-content:center;opacity:.55;transition:opacity .2s,box-shadow .2s,background .2s}
+.prog .p.on{opacity:1;box-shadow:0 0 0 3px var(--brand)}
+.prog .p.done{opacity:1;background:#eefcf1;box-shadow:0 0 0 3px var(--ok)}
+
+/* كارت الحرف اللي بعده */
+.nextcard{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+  padding:22px;background:rgba(43,35,80,.3);animation:fade .18s ease both}
+.nextcard.out{animation:ncfade .24s ease both}
+@keyframes ncfade{to{opacity:0}}
+.nextcard .nc-card{background:#fff;border-radius:34px;padding:20px 28px 18px;text-align:center;
+  max-width:330px;box-shadow:0 22px 60px rgba(30,20,60,.28);animation:pop .32s ease both}
+.nextcard .nc-t{font-size:21px;font-weight:800;color:var(--ok)}
+.nextcard .nc-k{font-size:15px;color:var(--muted);margin-top:2px}
+.nextcard .nc-fig{margin-top:6px;line-height:0;animation:bob 2s ease-in-out infinite}
+.nextcard .nc-n{font-size:32px;font-weight:800;margin-top:2px}
+.nextcard .nc-h{font-size:15px;color:var(--muted);margin-top:10px}
+
+/* احتفال آخر الاسم */
+.celebrate .hero .word{font-size:78px}
+.celebrate .cword{animation:pop .55s ease both}
+
+.nextcard .nc-say{display:inline-flex;align-items:center;gap:8px;justify-content:center;margin-top:12px;
+  border:0;font-family:inherit;font-size:19px;font-weight:800;padding:14px 22px;border-radius:20px;
+  background:#fff3e0;color:#a35a1d;box-shadow:0 6px 16px rgba(160,90,30,.18)}
+.nextcard .nc-say:active{transform:scale(.97)}
+.nextcard .nc-say .ic{width:22px;height:22px}
+.tile.hint{box-shadow:0 0 0 5px var(--ok);animation:pop .3s ease both}
