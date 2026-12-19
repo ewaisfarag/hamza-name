@@ -225,3 +225,21 @@ button.model{background:none;border:0;font-family:inherit;padding:0;cursor:point
 .nextcard .nc-say:active{transform:scale(.97)}
 .nextcard .nc-say .ic{width:22px;height:22px}
 .tile.hint{box-shadow:0 0 0 5px var(--ok);animation:pop .3s ease both}
+
+/* عدّاد مرات كتابة الاسم */
+.names{margin:8px 0 2px;text-align:center}
+.names .nrow,.certNames .nrow{display:flex;gap:4px;justify-content:center;align-items:center}
+.names .st,.certNames .st{line-height:0;color:#ffd166}
+.names .st .ic,.certNames .st .ic{width:26px;height:26px;fill:#ffd166;stroke:#f0a500}
+.names .st.more,.certNames .st.more{font-size:17px;font-weight:800;color:#f0a500;line-height:1}
+.names .nline{margin-top:2px;font-size:18px;font-weight:800;color:var(--ok);display:flex;align-items:center;gap:6px;justify-content:center}
+.names .nline .ic{width:20px;height:20px}
+.nline.home{margin:10px auto 0;font-size:17px;font-weight:800;color:#a35a1d;background:#fff3e0;
+  border-radius:999px;padding:8px 16px;display:inline-flex;align-items:center;gap:6px}
+.nline.home .ic{width:18px;height:18px;fill:#ffd166;stroke:#f0a500}
+.certNames{margin-top:6px}
+.certNames .nline{font-size:17px;color:var(--muted);font-weight:700;margin-top:2px}
+.celebrate.t3 .cword{animation:pop .6s ease both, bob 2.6s ease-in-out .6s infinite}
+
+/* سطر تهجئة الاسم في الاحتفال — أهدى وتحت الاسم */
+.spell{text-align:center;color:var(--muted);font-size:15px;font-weight:700;margin:8px 0 0;opacity:.85}
