@@ -26,6 +26,36 @@
   function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
   var AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
   function ar(v) { return String(v).replace(/[0-9]/g, function (d) { return AR_DIGITS.charAt(+d); }); }
+  /* الرقم ٥ في الخط ده بيتشبه بالصفر، فعدد المرات بنكتبه بالكلام */
+  var CNT = ['', '', '', 'تلات', 'أربع', 'خمس', 'ست', 'سبع', 'تمن', 'تسع'];
+  var ONES = ['', 'واحد', 'اتنين', 'تلاتة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'تمانية', 'تسعة'];
+  var TEENS = ['عشرة', 'حداشر', 'اتناشر', 'تلاتاشر', 'أربعتاشر', 'خمستاشر', 'ستاشر', 'سبعتاشر', 'تمنتاشر', 'تسعتاشر'];
+  var TENS = ['', 'عشرة', 'عشرين', 'تلاتين', 'أربعين', 'خمسين', 'ستين', 'سبعين', 'تمانين', 'تسعين'];
+  function arWords(n) {
+    n = Math.round(n);
+    if (n <= 0) return 'صفر';
+    if (n < 10) return ONES[n];
+    if (n < 20) return TEENS[n - 10];
+    if (n < 100) {
+      var t = Math.floor(n / 10), o = n % 10;
+      return o ? ONES[o] + ' و' + TENS[t] : TENS[t];
+    }
+    return 'أكتر من تسعين';
+  }
+  function timesWord(n) {
+    if (n <= 0) return 'ولا مرة';
+    if (n === 1) return 'مرة واحدة';
+    if (n === 2) return 'مرتين';
+    if (n < 10) return CNT[n] + ' مرات';
+    if (n === 10) return 'عشر مرات';
+    return arWords(n) + ' مرة';
+  }
+  function starsPhrase(n) {
+    if (n === 1) return 'نجمة واحدة';
+    if (n === 2) return 'نجمتين';
+    if (n >= 3 && n <= 10) return ar(n) + ' نجوم';
+    return ar(n) + ' نجمة';
+  }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function byId(id) { for (var i = 0; i < HAMZA.letters.length; i++) if (HAMZA.letters[i].id === id) return HAMZA.letters[i]; return null; }
 
@@ -166,7 +196,7 @@
     host.innerHTML = '<div class="screen">' +
       '<div class="hero" id="heroTap"><div class="word">حمزة</div>' +
       '<div class="hint">' + M + ' اضغط على الاسم تسمعه</div></div>' +
-      (state.names ? '<div class="nline home">' + I('star') + ' كتبت اسمك ' + ar(state.names) + ' مرات</div>' : '') +
+      (state.names ? '<div class="nline home">' + I('star') + ' كتبت اسمك ' + timesWord(state.names) + '</div>' : '') +
       '<div class="cards">' + cards + '</div>' +
       '<button class="card wide' + (state.acts.test ? ' starred' : '') + '" data-go="test" style="margin-top:14px">' +
       '<span class="ico" style="color:#f0a500">' + I('trophy') + '</span>' +
@@ -442,8 +472,8 @@
       var cap = Math.min(n, 5);
       for (var si = 0; si < cap; si++) stRow += '<span class="st">' + I('star') + '</span>';
       if (n > 5) stRow += '<span class="st more">+' + ar(n - 5) + '</span>';
-      var badge = tier === 3 ? (I('trophy') + ' خلّصت اسمك ' + ar(n) + ' مرات')
-        : (n === 1 ? 'دي أول مرة تكتب اسمك كامل' : 'كتبت اسمك ' + ar(n) + ' مرات');
+      var badge = tier === 3 ? (I('trophy') + ' خلّصت اسمك ' + timesWord(n))
+        : (n === 1 ? 'دي أول مرة تكتب اسمك كامل' : 'كتبت اسمك ' + timesWord(n));
       host.innerHTML = '<div class="screen celebrate t' + tier + '">' +
         '<h1 class="title">' + (tier === 3 ? 'إنت بطل!' : 'كتبت اسمك!') + '</h1>' +
         '<div class="hero" style="padding:20px 12px"><div class="word cword">حمزة</div>' +
@@ -806,9 +836,9 @@
         '<div class="big">حمزة</div>' +
         '<div style="font-size:20px;font-weight:800">بيعرف يكتب اسمه ' + I('pencil') + '</div>' +
         (nameCount ? '<div class="certNames"><div class="nrow">' + certStars + '</div>' +
-          '<div class="nline">كتب اسمه بنفسه ' + ar(nameCount) + ' مرات</div></div>' : '') +
+          '<div class="nline">كتب اسمه بنفسه ' + timesWord(nameCount) + '</div></div>' : '') +
         (url ? '<img src="' + url + '" style="width:100%;border-radius:18px;margin:12px 0;border:2px solid #ffe6c7">' : '') +
-        '<div class="meta">' + today + ' · ' + I('star') + ' ' + ar(state.stars) + (state.stars === 1 ? ' نجمة' : ' نجوم') + '</div></div>' +
+        '<div class="meta">' + today + ' · ' + I('star') + ' ' + starsPhrase(state.stars) + '</div></div>' +
         '<div class="stack" style="margin-top:16px">' +
         '<button class="big-btn" id="saveCert">' + I('save') + ' احفظ الشهادة</button>' +
         '<button class="big-btn alt" id="again">' + I('pencil') + ' اكتب تاني</button>' +
@@ -832,7 +862,7 @@
       x.fillText('بيعرف يكتب اسمه', 500, 490);
       if (nameCount) {
         x.font = '700 40px Baloo, Tahoma, sans-serif'; x.fillStyle = '#7d7499';
-        x.fillText('كتب اسمه بنفسه ' + ar(nameCount) + ' مرات', 500, 552);
+        x.fillText('كتب اسمه بنفسه ' + timesWord(nameCount), 500, 552);
         var sc = Math.min(nameCount, 5);
         for (var si2 = 0; si2 < sc; si2++) drawStar(x, 500 + (si2 - (sc - 1) / 2) * 74, 612, 26);
         if (nameCount > 5) {
@@ -876,7 +906,7 @@
       }
       function footer() {
         x.font = '600 38px Baloo, Tahoma, sans-serif'; x.fillStyle = '#7d7499';
-        x.fillText(dateStr + '  ·  ' + ar(state.stars) + (state.stars === 1 ? ' نجمة' : ' نجوم'), 500, 1300);
+        x.fillText(dateStr + '  ·  ' + starsPhrase(state.stars), 500, 1300);
       }
       if (drawingURL) {
         var img = new Image();
@@ -910,7 +940,7 @@
       '<li>ابدأ بإيدك على إيده (مساعدة كاملة)، وبعدين سيبها شوية بشوية.</li>' +
       '<li>لو تعب أو فقد التركيز: وقّفوا وارجعوا بعدين. الجلسة القصيرة أحسن.</li></ul></div>' +
       '<div class="note" style="margin-top:14px"><h3>تقدّم حمزة</h3>' +
-      '<div><span class="pill">' + I('star') + ' ' + ar(state.stars) + ' نجمة</span>' +
+      '<div><span class="pill">' + I('star') + ' ' + starsPhrase(state.stars) + '</span>' +
       '<span class="pill">حروف اتقنها: ' + ar(lettersDone) + '/' + ar(4) + '</span>' +
       '<span class="pill">أنشطة: ' + ar(done.length) + '/' + ar(7) + '</span></div>' +
       '<div style="margin-top:10px;font-size:16px;color:#7d7499">الحروف: ' + HAMZA.order.map(function (id) {
