@@ -279,8 +279,13 @@
       }).join('');
       host.innerHTML = '<div class="screen"><h1 class="title">اتعرف على الحروف</h1>' +
         '<p class="sub">ده حرف ' + L.name + '</p>' +
-        '<div class="hero" style="padding:22px 10px"><div style="color:' + L.color + ';line-height:0">' + letterFig(L, { height: '150px', color: L.color }) + '</div>' +
+        '<div class="hero" style="padding:22px 10px"><div style="color:' + L.color + ';line-height:0">' + letterFig(L, { height: '132px', color: L.color }) + '</div>' +
         '<div class="hint">حرف ' + L.name + '</div></div>' +
+        '<div class="forms">' + (L.forms||[]).map(function (f) {
+          return '<div class="fcard"><div class="fg" style="color:' + L.color + '">' + f.g + '</div>' +
+            '<div class="fl">' + f.l + '</div>' + (f.w ? '<div class="fw">' + f.w + '</div>' : '') + '</div>';
+        }).join('') + '</div>' +
+        (L.formsNote ? '<p class="formsnote">' + L.formsNote + '</p>' : '') +
         '<div class="chips">' + chips + '</div>' +
         '<div class="row"><button class="big-btn alt" id="prev">السابق</button>' +
         '<button class="big-btn" id="play">' + I('sound') + ' اسمعه</button>' +
