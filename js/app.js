@@ -333,6 +333,7 @@
         '<p class="sub">' + (mode === 'word' ? 'نكتب الاسم حرف حرف' : 'امشي بإصبعك على النقط من الأول للآخر') + '</p>' +
         '<div class="trace-top"><button class="model" id="modelBtn" aria-label="اسمع الحرف" style="color:' + L.color + '">' + letterFig(L, { height: '50px' }) + '</button>' +
         '<div class="lbl">' + (mode === 'word' ? 'حرف ' + (step + 1) + ' من 4' : 'حرف ' + L.name) + '</div></div>' +
+        (mode === 'word' ? progRow() : '') +
         '<div class="trace-wrap"><div id="boardHost"></div></div>' +
         '<div class="small" id="stepHint" style="margin:8px 0 2px">' + (L.steps && L.steps[0] ? L.steps[0] : '') + '</div>' +
         '<div class="row"><button class="big-btn alt" id="demo">' + I('eye') + ' شوف الأول</button>' +
@@ -372,6 +373,87 @@
       later(function () { if (mode === 'word') sayLetter(L); else AUDIO.say('traceDots', 'امشي على النقط بإيدك'); }, 300);
     }
 
+    function progRow() {
+      if (mode !== 'word') return '';
+      var h = HAMZA.order.map(function (id, i) {
+        var L2 = byId(id);
+        var cls = i < step ? ' done' : (i === step ? ' on' : '');
+        return '<div class="p' + cls + '">' + letterFig(L2, { height: '20px', color: i <= step ? L2.color : '#c9d6e8' }) + '</div>';
+      }).join('');
+      return '<div class="prog" id="prog">' + h + '</div>';
+    }
+
+    /* كارت الانتقال: بعد ما يخلص حرف، يقول اسم اللي بعده ويروح له لوحده */
+    function advanceCard(nextL, onGo) {
+      var ov = document.createElement('div');
+      ov.className = 'nextcard';
+      ov.innerHTML = '<div class="nc-card">' +
+        '<div class="nc-t">' + pick(PRAISE) + '</div>' +
+        '<div class="nc-k">الحرف اللي بعده</div>' +
+        '<div class="nc-fig" style="color:' + nextL.color + '">' + letterFig(nextL, { height: '88px' }) + '</div>' +
+        '<div class="nc-n">' + nextL.name + '</div>' +
+        '<button class="nc-say" id="ncSay">' + I('sound') + ' اسمع تاني</button>' +
+        '<div class="nc-h">دوس على الشاشة تكمل</div></div>';
+      document.body.appendChild(ov);
+      var went = false, myNav = nav, timer = null;
+      function go() {
+        if (went || myNav !== nav) return;
+        went = true;
+        if (timer) clearTimeout(timer);
+        if (board && board.stopDemo) board.stopDemo();
+        ov.classList.add('out');
+        setTimeout(function () { if (ov.parentNode) ov.parentNode.removeChild(ov); }, 240);
+        AUDIO.sfx('tap');
+        onGo();
+      }
+      function arm(ms) { if (timer) clearTimeout(timer); timer = setTimeout(go, ms); }
+      ov.addEventListener('click', go);
+      var sayBtn = $('#ncSay', ov);
+      if (sayBtn) {
+        sayBtn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          AUDIO.sfx('tap');
+          sayLetter(nextL);
+          arm(3200);
+        });
+      }
+      setTimeout(function () { if (!went && myNav === nav) sayLetter(nextL); }, 850);
+      arm(3000);
+    }
+
+    /* احتفال آخر الاسم */
+    function celebrate() {
+      if (board && board.stopDemo) board.stopDemo();
+      confetti(170);
+      later(function () { confetti(130); }, 750);
+      AUDIO.sfx('win');
+      addStar('name');
+      var row = HAMZA.order.map(function (id) {
+        var L2 = byId(id);
+        return '<div class="p done">' + letterFig(L2, { height: '22px', color: L2.color }) + '</div>';
+      }).join('');
+      host.innerHTML = '<div class="screen celebrate">' +
+        '<h1 class="title">كتبت اسمك!</h1>' +
+        '<p class="sub">حاء… ميم… زاي… تاء مربوطة</p>' +
+        '<div class="hero" style="padding:20px 12px"><div class="word cword">حمزة</div>' +
+        '<div class="hint">' + M + ' برافو يا حمزة</div></div>' +
+        '<div class="prog">' + row + '</div>' +
+        '<div class="stack" style="margin-top:16px">' +
+        '<button class="big-btn green" id="againAll">' + I('replay') + ' اكتبه تاني</button>' +
+        '<button class="big-btn alt" id="letterAgain">' + I('pencil') + ' حرف حرف</button>' +
+        '<button class="big-btn ghost" id="toWrite">' + I('palette') + ' اكتب لوحدك</button>' +
+        '<button class="big-btn ghost" id="toHome">' + I('home') + ' الرئيسية</button></div></div>';
+      later(function () { AUDIO.say('youDidIt', 'عملتها! حمزة بيكتب اسمه'); }, 750);
+      $('#againAll', host).addEventListener('click', function () {
+        AUDIO.sfx('tap'); mode = 'word'; step = 0; draw();
+      });
+      $('#letterAgain', host).addEventListener('click', function () {
+        AUDIO.sfx('tap'); mode = 'letter'; li = 0; draw();
+      });
+      $('#toWrite', host).addEventListener('click', function () { go('write'); });
+      $('#toHome', host).addEventListener('click', function () { go('home'); });
+    }
+
     function done(L) {
       confetti(90);
       AUDIO.sfx('win');
@@ -379,34 +461,16 @@
       addStar('trace');
       toast('برافو يا حمزة!');
       AUDIO.say('bravo', 'برافو يا حمزة!');
-      if (mode === 'word') {
-        if (step < 3) {
-          step++;
-          later(draw, 1600);
-        } else {
-          later(function () {
-            confetti(140);
-            host.innerHTML = '<div class="screen"><h1 class="title">كتبت اسمك!</h1>' +
-              '<p class="sub">حاء… ميم… زاي… تاء مربوطة</p>' +
-              '<div class="hero" style="padding:34px 12px"><div class="word" style="font-size:72px">حمزة</div>' +
-              '<div class="hint">' + M + ' برافو يا حمزة</div></div>' +
-              '<div class="stack" style="margin-top:16px">' +
-              '<button class="big-btn" id="againAll">' + I('pencil') + ' اكتبه تاني</button>' +
-              '<button class="big-btn alt" id="toWrite">' + I('palette') + ' اكتب لوحدك</button>' +
-              '<button class="big-btn ghost" id="home">' + I('home') + ' الرئيسية</button></div></div>';
-            AUDIO.say('youDidIt', 'عملتها! حمزة بيكتب اسمه');
-            $('#againAll', host).addEventListener('click', function () { step = 0; draw(); });
-            $('#toWrite', host).addEventListener('click', function () { go('write'); });
-            $('#home', host).addEventListener('click', function () { go('home'); });
-          }, 1400);
-        }
-      } else {
-        later(function () {
-          li = (li + 1) % HAMZA.letters.length;
-          toast('الحرف اللي بعده', 1600);
+      var last = (mode === 'word') ? (step >= HAMZA.order.length - 1) : (li >= HAMZA.order.length - 1);
+      if (last) { later(celebrate, 1500); return; }
+      var nextId = (mode === 'word') ? HAMZA.order[step + 1] : HAMZA.order[li + 1];
+      var nextL = byId(nextId);
+      later(function () {
+        advanceCard(nextL, function () {
+          if (mode === 'word') step++; else li++;
           draw();
-        }, 2200);
-      }
+        });
+      }, 1250);
     }
     draw();
   };
@@ -442,7 +506,11 @@
             else draw();
           } else {
             b.classList.add('wiggle'); AUDIO.sfx('wrong');
-            AUDIO.say('tryAgain', 'كمان مرة، إنت تقدر');
+            var want = byId(need);
+            toast('مش ده — دلوقتي «' + want.name + '»', 2600);
+            var right = $('.tile[data-id="' + need + '"]', host);
+            if (right) { right.classList.add('hint'); later(function () { right.classList.remove('hint'); }, 2200); }
+            later(function () { sayLetter(want); }, 620);
             later(function () { b.classList.remove('wiggle'); }, 450);
           }
         });
@@ -742,10 +810,23 @@
       x.font = '700 46px Baloo, Tahoma, sans-serif'; x.fillStyle = '#2b2350';
       x.fillText('بيعرف يكتب اسمه', 500, 490);
       function download(canvas) {
-        var a = document.createElement('a');
-        a.href = canvas.toDataURL('image/png'); a.download = 'hamza-certificate.png';
-        document.body.appendChild(a); a.click(); a.remove();
-        toast('الشهادة اتحفظت');
+        var dataURL = canvas.toDataURL('image/png');
+        var saved = false;
+        try {
+          if (window.AndroidSave && window.AndroidSave.saveImage) {
+            saved = window.AndroidSave.saveImage(dataURL, 'hamza-certificate.png') !== false;
+          }
+        } catch (e) { saved = false; }
+        if (saved) { AUDIO.sfx('star'); toast('الشهادة اتحفظت في صور الموبايل', 2600); return; }
+        try {
+          var a = document.createElement('a');
+          a.href = dataURL; a.download = 'hamza-certificate.png';
+          document.body.appendChild(a); a.click(); a.remove();
+          AUDIO.sfx('star');
+          toast('الشهادة اتحفظت', 2400);
+        } catch (e2) {
+          toast('مش قادر أحفظ الشهادة هنا — افتح التطبيق من المتصفح', 3000);
+        }
       }
       function footer() {
         x.font = '600 38px Baloo, Tahoma, sans-serif'; x.fillStyle = '#7d7499';
