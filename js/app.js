@@ -811,13 +811,16 @@
       x.fillText('بيعرف يكتب اسمه', 500, 490);
       function download(canvas) {
         var dataURL = canvas.toDataURL('image/png');
-        var saved = false;
-        try {
-          if (window.AndroidSave && window.AndroidSave.saveImage) {
-            saved = window.AndroidSave.saveImage(dataURL, 'hamza-certificate.png') !== false;
-          }
-        } catch (e) { saved = false; }
-        if (saved) { AUDIO.sfx('star'); toast('الشهادة اتحفظت في صور الموبايل', 2600); return; }
+        var bridge = null;
+        try { bridge = (window.AndroidSave && window.AndroidSave.saveImage) ? window.AndroidSave : null; } catch (e) { bridge = null; }
+        if (bridge) {
+          var okBridge = false;
+          try { okBridge = bridge.saveImage(dataURL, 'hamza-certificate.png') !== false; } catch (e2) { okBridge = false; }
+          if (okBridge) { AUDIO.sfx('star'); toast('الشهادة اتحفظت في صور الموبايل', 2600); return; }
+          AUDIO.sfx('wrong');
+          toast('الشهادة مش اتحفظت — جرّب تاني أو افتح التطبيق من المتصفح', 3200);
+          return;
+        }
         try {
           var a = document.createElement('a');
           a.href = dataURL; a.download = 'hamza-certificate.png';
