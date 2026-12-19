@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   var LS = 'hamza_state_v1';
-  var DEFAULT = { stars: 0, acts: {}, letters: {}, gallery: [], listens: 0, settings: { voice: true, sfx: true, guide: true } };
+  var DEFAULT = { stars: 0, acts: {}, letters: {}, gallery: [], listens: 0, names: 0, settings: { voice: true, sfx: true, guide: true } };
   var state = loadState();
   var nav = 0;
 
@@ -24,6 +24,8 @@
   var view = $('#view');
   var PRAISE = ['برافو يا حمزة!', 'إنت بطل يا حمزة!', 'أحسنت يا حمزة!', 'عاش يا حمزة!', 'شاطر قوي يا حمزة!'];
   function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  var AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+  function ar(v) { return String(v).replace(/[0-9]/g, function (d) { return AR_DIGITS.charAt(+d); }); }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function byId(id) { for (var i = 0; i < HAMZA.letters.length; i++) if (HAMZA.letters[i].id === id) return HAMZA.letters[i]; return null; }
 
@@ -86,7 +88,7 @@
   function sayLetter(L) { AUDIO.say(AUDIO.letterKey(L.id), L.name); }
   var I = window.svgIcon, M = window.MASCOT;
 
-  function renderStars() { var e = $('#starCount'); if (e) e.textContent = state.stars; }
+  function renderStars() { var e = $('#starCount'); if (e) e.textContent = ar(state.stars); }
   function addStar(key) {
     state.stars++;
     if (key) state.acts[key] = (state.acts[key] || 0) + 1;
@@ -164,6 +166,7 @@
     host.innerHTML = '<div class="screen">' +
       '<div class="hero" id="heroTap"><div class="word">حمزة</div>' +
       '<div class="hint">' + M + ' اضغط على الاسم تسمعه</div></div>' +
+      (state.names ? '<div class="nline home">' + I('star') + ' كتبت اسمك ' + ar(state.names) + ' مرات</div>' : '') +
       '<div class="cards">' + cards + '</div>' +
       '<button class="card wide' + (state.acts.test ? ' starred' : '') + '" data-go="test" style="margin-top:14px">' +
       '<span class="ico" style="color:#f0a500">' + I('trophy') + '</span>' +
@@ -332,7 +335,7 @@
         '<h1 class="title">امشي على النقط</h1>' +
         '<p class="sub">' + (mode === 'word' ? 'نكتب الاسم حرف حرف' : 'امشي بإصبعك على النقط من الأول للآخر') + '</p>' +
         '<div class="trace-top"><button class="model" id="modelBtn" aria-label="اسمع الحرف" style="color:' + L.color + '">' + letterFig(L, { height: '50px' }) + '</button>' +
-        '<div class="lbl">' + (mode === 'word' ? 'حرف ' + (step + 1) + ' من 4' : 'حرف ' + L.name) + '</div></div>' +
+        '<div class="lbl">' + (mode === 'word' ? 'حرف ' + ar(step + 1) + ' من ' + ar(4) : 'حرف ' + L.name) + '</div></div>' +
         (mode === 'word' ? progRow() : '') +
         '<div class="trace-wrap"><div id="boardHost"></div></div>' +
         '<div class="small" id="stepHint" style="margin:8px 0 2px">' + (L.steps && L.steps[0] ? L.steps[0] : '') + '</div>' +
@@ -424,19 +427,29 @@
     /* احتفال آخر الاسم */
     function celebrate() {
       if (board && board.stopDemo) board.stopDemo();
-      confetti(170);
-      later(function () { confetti(130); }, 750);
+      state.names = (state.names || 0) + 1; saveState();
+      var n = state.names;
+      var tier = n >= 5 ? 3 : (n >= 3 ? 2 : 1);
+      confetti(tier === 1 ? 160 : (tier === 2 ? 200 : 240));
+      later(function () { confetti(tier === 1 ? 120 : 160); }, 750);
       AUDIO.sfx('win');
       addStar('name');
       var row = HAMZA.order.map(function (id) {
         var L2 = byId(id);
         return '<div class="p done">' + letterFig(L2, { height: '22px', color: L2.color }) + '</div>';
       }).join('');
-      host.innerHTML = '<div class="screen celebrate">' +
-        '<h1 class="title">كتبت اسمك!</h1>' +
-        '<p class="sub">حاء… ميم… زاي… تاء مربوطة</p>' +
+      var stRow = '';
+      var cap = Math.min(n, 5);
+      for (var si = 0; si < cap; si++) stRow += '<span class="st">' + I('star') + '</span>';
+      if (n > 5) stRow += '<span class="st more">+' + ar(n - 5) + '</span>';
+      var badge = tier === 3 ? (I('trophy') + ' خلّصت اسمك ' + ar(n) + ' مرات')
+        : (n === 1 ? 'دي أول مرة تكتب اسمك كامل' : 'كتبت اسمك ' + ar(n) + ' مرات');
+      host.innerHTML = '<div class="screen celebrate t' + tier + '">' +
+        '<h1 class="title">' + (tier === 3 ? 'إنت بطل!' : 'كتبت اسمك!') + '</h1>' +
         '<div class="hero" style="padding:20px 12px"><div class="word cword">حمزة</div>' +
         '<div class="hint">' + M + ' برافو يا حمزة</div></div>' +
+        '<div class="spell">حاء… ميم… زاي… تاء مربوطة</div>' +
+        '<div class="names"><div class="nrow">' + stRow + '</div><div class="nline">' + badge + '</div></div>' +
         '<div class="prog">' + row + '</div>' +
         '<div class="stack" style="margin-top:16px">' +
         '<button class="big-btn green" id="againAll">' + I('replay') + ' اكتبه تاني</button>' +
@@ -780,6 +793,11 @@
     });
     function certificate() {
       addStar('test'); confetti(160); AUDIO.sfx('win');
+      var nameCount = state.names || 0;
+      var certStars = '';
+      var ccap = Math.min(nameCount, 5);
+      for (var ci = 0; ci < ccap; ci++) certStars += '<span class="st">' + I('star') + '</span>';
+      if (nameCount > 5) certStars += '<span class="st more">+' + ar(nameCount - 5) + '</span>';
       var url = null;
       try { url = cv.toDataURL('image/jpeg', 0.8); } catch (e) { }
       var today = new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -787,8 +805,10 @@
         '<div class="cert"><div style="color:#f0a500">' + I('trophy') + '</div><h2>شهادة بطل</h2>' +
         '<div class="big">حمزة</div>' +
         '<div style="font-size:20px;font-weight:800">بيعرف يكتب اسمه ' + I('pencil') + '</div>' +
+        (nameCount ? '<div class="certNames"><div class="nrow">' + certStars + '</div>' +
+          '<div class="nline">كتب اسمه بنفسه ' + ar(nameCount) + ' مرات</div></div>' : '') +
         (url ? '<img src="' + url + '" style="width:100%;border-radius:18px;margin:12px 0;border:2px solid #ffe6c7">' : '') +
-        '<div class="meta">' + today + ' · ' + I('star') + ' ' + state.stars + ' نجمة</div></div>' +
+        '<div class="meta">' + today + ' · ' + I('star') + ' ' + ar(state.stars) + (state.stars === 1 ? ' نجمة' : ' نجوم') + '</div></div>' +
         '<div class="stack" style="margin-top:16px">' +
         '<button class="big-btn" id="saveCert">' + I('save') + ' احفظ الشهادة</button>' +
         '<button class="big-btn alt" id="again">' + I('pencil') + ' اكتب تاني</button>' +
@@ -799,6 +819,7 @@
       $('#home', host).addEventListener('click', function () { go('home'); });
     }
     function saveCertificate(drawingURL, dateStr) {
+      var nameCount = state.names || 0;
       var c = document.createElement('canvas'); c.width = 1000; c.height = 1400;
       var x = c.getContext('2d');
       var g = x.createLinearGradient(0, 0, 0, 1400); g.addColorStop(0, '#fff6ea'); g.addColorStop(1, '#ffe9f3');
@@ -809,6 +830,28 @@
       x.font = '800 150px Baloo, Tahoma, sans-serif'; x.fillStyle = '#ff8a3d'; x.fillText('حمزة', 500, 390);
       x.font = '700 46px Baloo, Tahoma, sans-serif'; x.fillStyle = '#2b2350';
       x.fillText('بيعرف يكتب اسمه', 500, 490);
+      if (nameCount) {
+        x.font = '700 40px Baloo, Tahoma, sans-serif'; x.fillStyle = '#7d7499';
+        x.fillText('كتب اسمه بنفسه ' + ar(nameCount) + ' مرات', 500, 552);
+        var sc = Math.min(nameCount, 5);
+        for (var si2 = 0; si2 < sc; si2++) drawStar(x, 500 + (si2 - (sc - 1) / 2) * 74, 612, 26);
+        if (nameCount > 5) {
+          x.font = '700 34px Baloo, Tahoma, sans-serif'; x.fillStyle = '#f0a500';
+          x.fillText('+' + ar(nameCount - 5), 500 + (sc - (sc - 1) / 2) * 74 + 30, 624);
+        }
+      }
+      function drawStar(c2, cx, cy, r) {
+        c2.beginPath();
+        for (var k = 0; k < 10; k++) {
+          var ang = -Math.PI / 2 + k * Math.PI / 5;
+          var rr = (k % 2 === 0) ? r : r * 0.45;
+          var px = cx + Math.cos(ang) * rr, py = cy + Math.sin(ang) * rr;
+          if (k === 0) c2.moveTo(px, py); else c2.lineTo(px, py);
+        }
+        c2.closePath();
+        c2.fillStyle = '#ffd166'; c2.fill();
+        c2.strokeStyle = '#f0a500'; c2.lineWidth = 3; c2.stroke();
+      }
       function download(canvas) {
         var dataURL = canvas.toDataURL('image/png');
         var bridge = null;
@@ -833,13 +876,14 @@
       }
       function footer() {
         x.font = '600 38px Baloo, Tahoma, sans-serif'; x.fillStyle = '#7d7499';
-        x.fillText(dateStr + '  ·  ' + state.stars + ' نجمة', 500, 1300);
+        x.fillText(dateStr + '  ·  ' + ar(state.stars) + (state.stars === 1 ? ' نجمة' : ' نجوم'), 500, 1300);
       }
       if (drawingURL) {
         var img = new Image();
         img.onload = function () {
-          var w = 760, h = w * img.height / img.width;
-          x.drawImage(img, (1000 - w) / 2, 545, w, h);
+          var w = 700, h = w * img.height / img.width;
+          if (h > 520) { h = 520; w = h * img.width / img.height; }
+          x.drawImage(img, (1000 - w) / 2, nameCount ? 672 : 545, w, h);
           footer(); download(c);
         };
         img.src = drawingURL;
@@ -866,9 +910,9 @@
       '<li>ابدأ بإيدك على إيده (مساعدة كاملة)، وبعدين سيبها شوية بشوية.</li>' +
       '<li>لو تعب أو فقد التركيز: وقّفوا وارجعوا بعدين. الجلسة القصيرة أحسن.</li></ul></div>' +
       '<div class="note" style="margin-top:14px"><h3>تقدّم حمزة</h3>' +
-      '<div><span class="pill">' + I('star') + ' ' + state.stars + ' نجمة</span>' +
-      '<span class="pill">حروف اتقنها: ' + lettersDone + '/4</span>' +
-      '<span class="pill">أنشطة: ' + done.length + '/7</span></div>' +
+      '<div><span class="pill">' + I('star') + ' ' + ar(state.stars) + ' نجمة</span>' +
+      '<span class="pill">حروف اتقنها: ' + ar(lettersDone) + '/' + ar(4) + '</span>' +
+      '<span class="pill">أنشطة: ' + ar(done.length) + '/' + ar(7) + '</span></div>' +
       '<div style="margin-top:10px;font-size:16px;color:#7d7499">الحروف: ' + HAMZA.order.map(function (id) {
         return byId(id).char + (state.letters[id] ? ' ' + I('check') : ' —');
       }).join(' · ') + '</div></div>' +
